@@ -1,5 +1,8 @@
 cmake_minimum_required(VERSION 3.22)
 project(liftvoice C)
+# Keep the builder's folder names, and so their username, out of the published library.
+get_filename_component(REPO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../../.." ABSOLUTE)
+add_compile_options("-ffile-prefix-map=${REPO_ROOT}=." "-ffile-prefix-map=${CMAKE_ANDROID_NDK}=ndk")
 include(FetchContent)
 set(OPUS_BUILD_SHARED_LIBRARY OFF CACHE BOOL "" FORCE)
 set(OPUS_BUILD_TESTING OFF CACHE BOOL "" FORCE)
