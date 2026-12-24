@@ -9,8 +9,8 @@ android {
         applicationId = "app.liftbeats.spike"
         minSdk = 31
         targetSdk = 36
-        versionCode = 4
-        versionName = "0.4-ui-test"
+        versionCode = 5
+        versionName = "0.5-ui-test"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += listOf("arm64-v8a") }
     }
@@ -34,4 +34,6 @@ dependencies {
     androidTestImplementation(libs.androidx.test.rules)
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.compose.ui.test)
+    debugImplementation(platform(libs.compose.bom))
+    debugImplementation(libs.compose.ui.test.manifest) // The empty screen that UI tests draw on.
 }

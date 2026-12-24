@@ -20,6 +20,7 @@ import app.liftbeats.connect.ConnectState
 import app.liftbeats.connect.RoomStrip
 import app.liftbeats.design.LiftIcons
 import app.liftbeats.design.Space
+import app.liftbeats.design.VoiceWave
 import app.liftbeats.music.*
 import app.liftbeats.settings.SettingsActions
 import app.liftbeats.settings.SettingsScreen
@@ -43,7 +44,7 @@ private fun NavHostController.openTab(tab: Tab) = navigate(tab.route) {
 @Composable
 fun LiftApp(
     library: Library, now: NowPlaying?, connect: ConnectState, settings: SettingsState,
-    music: MusicActions, room: ConnectActions, options: SettingsActions,
+    friendLevel: () -> Float, music: MusicActions, room: ConnectActions, options: SettingsActions,
     notice: String?, onNoticeSeen: () -> Unit, linkOpened: Boolean, onLinkAnswer: (Boolean) -> Unit,
 ) {
     val nav = rememberNavController()
@@ -60,6 +61,10 @@ fun LiftApp(
         if (yes) nav.openTab(Tab.CONNECT)
     }
     Scaffold(
+        topBar = {
+            // Stays for the whole session, so the page does not jump with every sentence.
+            if (connect.active) VoiceWave(connect.friendTalking, friendLevel, Modifier.statusBarsPadding().padding(horizontal = Space.screen))
+        },
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
             if (route != PLAYER) Column {

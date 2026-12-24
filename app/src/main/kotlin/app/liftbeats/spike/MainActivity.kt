@@ -143,6 +143,7 @@ class MainActivity : ComponentActivity() {
                         library = Library.SAMPLE,
                         now = ui.musicTitle?.let { NowPlaying(it, ui.musicPlaying, ui.musicRepeat) },
                         connect = connectState(ui), settings = settingsState(ui),
+                        friendLevel = { s.friendLevel },
                         music = musicActions, room = roomActions, options = settingsActions,
                         notice = notice ?: ui.problem, onNoticeSeen = { notice = null; s.clearProblem() },
                         linkOpened = linked != null, onLinkAnswer = { yes ->

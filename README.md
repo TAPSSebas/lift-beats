@@ -11,6 +11,7 @@ An Android app for listening to your own music while talking to friends nearby, 
 - Music from a file on the phone, which can get quieter while a friend talks (3 to 30 dB, or off)
 - Earbud microphone by default, with the phone's as an option
 - A beep in your ears when you talk too loud, with an adjustable limit and an off switch
+- A soundwave bar that moves with your friends' voices
 - Microphone volume, from -20 to +20 dB
 - Music, Connect and Settings screens in dark and light, with five color presets
 

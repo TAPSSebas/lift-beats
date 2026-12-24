@@ -63,6 +63,9 @@ class VoiceEngine(
 
     var micChoice: MicChoice by route::choice
 
+    /** How loud friends sound right now, from 0 to 1. */
+    @Volatile var friendLevel = 0f; private set
+
     private val gain = MicGain()
     /** Louder (above 0) or quieter for friends, in [MicGain.RANGE]. */
     var micGainDb: Int by gain::db
@@ -201,6 +204,7 @@ class VoiceEngine(
                     }
                     if (ok) { heard = true; for (i in sum.indices) sum[i] += one[i].toInt() }
                 }
+                friendLevel = if (heard) voiceLevel(sum) else 0f // Before the beep joins in.
                 if (heard) {
                     if (quietFrames >= QUIET_AFTER) onSomeoneTalking(true)
                     quietFrames = 0

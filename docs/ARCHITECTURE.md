@@ -162,6 +162,7 @@ Built so far: `app`, `core:design`, `link:session`, `voice` and the three `featu
 - The Music section shows clearly marked sample songs until step 3. They cannot play; a real file can be opened instead.
 - Playing music needs no microphone permission. It is only asked for when creating or joining a room.
 - Lowering music while a friend talks is optional, from 3 to 30 dB (10 by default).
+- While a room is open, a bar at the top shows waves that follow the loudness of friends' voices. It is drawn from the sound being played, not a canned animation, and stops redrawing when nobody talks.
 - Microphone volume runs from -20 to +20 dB. It is applied after the loudness meter, so the beep still judges the real voice, and boosts back off on loud peaks instead of clipping.
 
 `voice` knows only `Transport`, never Wi-Fi or Bluetooth. That lets us test it with a simulated lossy link.

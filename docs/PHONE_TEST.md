@@ -55,6 +55,10 @@ Receive the message before you lose internet.
 - The number is an estimate, and it falls as the microphone gets further from your mouth. Earbuds and the phone read differently, so calibrate with the microphone you will use. To calibrate, speak steadily next to a real sound meter and move **Calibration** until both agree.
 - Only you hear the beep, but on loudspeaker your microphone may pick it up. Use headphones.
 
+## Soundwave bar
+
+While a friend talks, the line at the top of the app should become moving waves: higher when they talk louder, flat again when they stop. It needs a second phone; your own voice does not move it.
+
 ## Volume settings
 
 - **Lower my music**: with music playing, have a friend talk. Try 10 dB, 20 dB and off. The change is heard at once.

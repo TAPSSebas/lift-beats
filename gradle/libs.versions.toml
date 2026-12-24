@@ -8,6 +8,7 @@ noise = "org.signal.forks:noise-java:0.1.1"
 junit = "junit:junit:4.13.2"
 compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }
 compose-ui-test = { module = "androidx.compose.ui:ui-test-junit4" }
+compose-ui-test-manifest = { module = "androidx.compose.ui:ui-test-manifest" }
 compose-material3 = { module = "androidx.compose.material3:material3" }
 activity-compose = "androidx.activity:activity-compose:1.13.1"
 media3-exoplayer = { module = "androidx.media3:media3-exoplayer", version.ref = "media3" }

@@ -356,6 +356,9 @@ class SpikeService : Service() {
         applyDuck()
     }
 
+    /** Read on every screen frame, so it is not part of [UiState]. */
+    val friendLevel get() = engine?.friendLevel ?: 0f
+
     fun setDuck(d: DuckSettings) {
         store.duck = d
         _ui.update { it.copy(duck = d) }
