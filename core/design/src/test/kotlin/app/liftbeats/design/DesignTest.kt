@@ -22,13 +22,13 @@ class DesignTest {
         }
     }
 
-    @Test fun `every letter and digit fits the dot grid`() {
+    @Test fun `every letter and digit fits the pixel grid`() {
         val needed = ('A'..'Z') + ('0'..'9') + ' ' + ':'
-        assertTrue(DotFont.supported.containsAll(needed))
-        for (c in DotFont.supported) { assertEquals("$c", 7, DotFont.rows(c).size); assertTrue("$c", DotFont.rows(c).all { it in 0..31 }) }
+        assertTrue(PixelFont.supported.containsAll(needed))
+        for (c in PixelFont.supported) { assertEquals("$c", 7, PixelFont.rows(c).size); assertTrue("$c", PixelFont.rows(c).all { it in 0..31 }) }
     }
 
     @Test fun `unknown saved choices fall back`() {
-        assertEquals(Palette.MONO, Palette.named("gone")); assertEquals(ThemeMode.DARK, ThemeMode.named(null)); assertEquals(AppStyle.DOTS, AppStyle.named("gone"))
+        assertEquals(Palette.MONO, Palette.named("gone")); assertEquals(ThemeMode.DARK, ThemeMode.named(null)); assertEquals(AppStyle.SMOOTH, AppStyle.named("gone"))
     }
 }

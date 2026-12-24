@@ -22,7 +22,7 @@ class NavigationTest {
         store = Store(rule.activity)
         style = store.style
         before = Triple(store.theme, store.palette, store.duck)
-        rule.waitUntil(5_000) { rule.onAllNodesWithText("Sample songs").fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Playlists").fetchSemanticsNodes().isNotEmpty() }
     }
     @After fun restore() { store.style = style; store.theme = before.first; store.palette = before.second; store.duck = before.third }
 
@@ -31,35 +31,19 @@ class NavigationTest {
     @Test fun everySectionOpens() {
         tab("Connect"); rule.onNodeWithText("Create a room").assertIsDisplayed()
         tab("Settings"); rule.onNodeWithText("Appearance").assertIsDisplayed()
-        tab("Music"); rule.onNodeWithText("Open a music file").assertIsDisplayed()
-    }
-
-    @Test fun albumOpensAndSurvivesSwitchingTabs() {
-        rule.onNodeWithText("Albums").performClick()
-        rule.onNodeWithText("Low Lights").performClick()
-        rule.onNodeWithText("Night Tram").assertIsDisplayed()
-        tab("Connect"); tab("Music")
-        rule.onNodeWithText("Night Tram").assertIsDisplayed()
-        rule.onNodeWithContentDescription("Back").performClick()
-        rule.onNodeWithText("First Set").assertExists()
-    }
-
-    @Test fun sampleSongsSayTheyCannotPlay() {
-        rule.onNodeWithText("Chalk Dust").performClick()
-        rule.onNodeWithText("Sample songs cannot play", substring = true).assertIsDisplayed()
+        tab("Music"); rule.onNodeWithText("Playlists").assertIsDisplayed()
     }
 
     @Test fun microphoneVolumeIsSaved() {
         val old = store.micGainDb
         try {
             tab("Settings")
-            for (db in listOf(12, -20, 0)) {
+            for (db in listOf(12, 30, -20)) {
                 rule.onNodeWithContentDescription("Microphone volume").performScrollTo()
                     .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { it(db.toFloat()) }
                 rule.waitForIdle()
                 assertEquals(db, store.micGainDb)
             }
-            rule.onNodeWithText("Normal").assertExists()
         } finally { store.micGainDb = old }
     }
 

@@ -17,7 +17,7 @@ import org.junit.Test
 
 class VoiceWaveTest {
     @get:Rule val rule = createComposeRule()
-    private var style by mutableStateOf(AppStyle.DOTS)
+    private var style by mutableStateOf(AppStyle.SMOOTH)
     private var talking by mutableStateOf(false)
     private var active by mutableStateOf(true)
     @Volatile private var level = 0f

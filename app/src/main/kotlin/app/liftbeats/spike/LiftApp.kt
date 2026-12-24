@@ -17,10 +17,12 @@ import androidx.navigation.compose.rememberNavController
 import app.liftbeats.connect.ConnectActions
 import app.liftbeats.connect.ConnectScreen
 import app.liftbeats.connect.ConnectState
+import app.liftbeats.connect.JoinDialogs
 import app.liftbeats.connect.RoomStrip
 import app.liftbeats.design.LiftIcons
 import app.liftbeats.design.Space
 import app.liftbeats.design.VoiceWave
+import app.liftbeats.library.Group
 import app.liftbeats.music.*
 import app.liftbeats.settings.SettingsActions
 import app.liftbeats.settings.SettingsScreen
@@ -33,7 +35,9 @@ private enum class Tab(val route: String, val label: String, val icon: ImageVect
 }
 
 private const val GROUP = "music/{group}/{name}"
+private const val PLAYLIST = "playlist/{id}"
 private const val PLAYER = "player"
+private const val QUEUE = "queue"
 
 private fun NavHostController.openTab(tab: Tab) = navigate(tab.route) {
     popUpTo(graph.findStartDestination().id) { saveState = true }
@@ -43,8 +47,8 @@ private fun NavHostController.openTab(tab: Tab) = navigate(tab.route) {
 
 @Composable
 fun LiftApp(
-    library: Library, now: NowPlaying?, connect: ConnectState, settings: SettingsState,
-    friendLevel: () -> Float, music: MusicActions, room: ConnectActions, options: SettingsActions,
+    music: MusicState, musicActions: MusicActions, connect: ConnectState, room: ConnectActions, friendLevel: () -> Float,
+    settings: SettingsState, options: SettingsActions,
     notice: String?, onNoticeSeen: () -> Unit, linkOpened: Boolean, onLinkAnswer: (Boolean) -> Unit,
 ) {
     val nav = rememberNavController()
@@ -60,6 +64,7 @@ fun LiftApp(
         onLinkAnswer(yes)
         if (yes) nav.openTab(Tab.CONNECT)
     }
+    JoinDialogs(connect, room)
     Scaffold(
         topBar = {
             // Stays for the whole session, so the page does not jump with every sentence.
@@ -67,14 +72,14 @@ fun LiftApp(
         },
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
-            if (route != PLAYER) Column {
+            if (route != PLAYER && route != QUEUE) Column {
                 Column(Modifier.padding(horizontal = Space.m, vertical = Space.xs), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
-                    if (connect.active && route != Tab.CONNECT.route) RoomStrip(connect, { nav.openTab(Tab.CONNECT) })
-                    if (now != null) MiniPlayer(now, music, { nav.navigate(PLAYER) { launchSingleTop = true } })
+                    if (connect.active && route != Tab.CONNECT.route) RoomStrip(connect, { nav.openTab(Tab.CONNECT) }, onMute = room::mute)
+                    if (music.player.song != null) MiniPlayer(music.player, musicActions, { nav.navigate(PLAYER) { launchSingleTop = true } })
                 }
                 NavigationBar(containerColor = MaterialTheme.colorScheme.background) {
                     Tab.entries.forEach { tab ->
-                        val selected = route == tab.route || (tab == Tab.MUSIC && route == GROUP)
+                        val selected = route == tab.route || (tab == Tab.MUSIC && (route == GROUP || route == PLAYLIST))
                         NavigationBarItem(
                             // Tapping Music inside an album goes back to the list.
                             selected, { if (selected) nav.popBackStack(tab.route, false) else nav.openTab(tab) },
@@ -88,19 +93,24 @@ fun LiftApp(
         Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding), Alignment.TopCenter) {
             NavHost(nav, Tab.MUSIC.route, Modifier.widthIn(max = 640.dp)) {
                 composable(Tab.MUSIC.route) {
-                    MusicScreen(library, music, { g, name -> nav.navigate("music/${g.name}/${Uri.encode(name)}") { launchSingleTop = true } })
+                    MusicScreen(
+                        music, musicActions, { g, name -> nav.navigate("music/${g.name}/${Uri.encode(name)}") { launchSingleTop = true } },
+                        { id -> nav.navigate("playlist/$id") { launchSingleTop = true } },
+                    )
                 }
                 composable(GROUP) { entry ->
                     val args = requireNotNull(entry.arguments)
-                    GroupScreen(library, Group.valueOf(args.getString("group")!!), args.getString("name")!!, music, { nav.popBackStack() })
+                    GroupScreen(music, Group.valueOf(args.getString("group")!!), args.getString("name")!!, musicActions, { nav.popBackStack() })
+                }
+                composable(PLAYLIST) { entry ->
+                    PlaylistScreen(music, entry.arguments?.getString("id")?.toLongOrNull() ?: -1, musicActions, { nav.popBackStack(Tab.MUSIC.route, false) })
                 }
                 composable(Tab.CONNECT.route) { ConnectScreen(connect, room, Modifier.imePadding()) }
                 composable(Tab.SETTINGS.route) { SettingsScreen(settings, options) }
                 composable(PLAYER) {
-                    if (now != null) PlayerScreen(now, music, { nav.popBackStack() })
-                    // After Android restarts the app there may be no song to show.
-                    else LaunchedEffect(Unit) { nav.popBackStack() }
+                    PlayerScreen(music.player, musicActions, { nav.navigate(QUEUE) { launchSingleTop = true } }, { nav.popBackStack(PLAYER, true) })
                 }
+                composable(QUEUE) { QueueScreen(music.player, musicActions, { nav.popBackStack(QUEUE, true) }) }
             }
         }
     }

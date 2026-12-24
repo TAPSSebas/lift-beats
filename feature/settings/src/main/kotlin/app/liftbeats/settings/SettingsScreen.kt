@@ -24,8 +24,7 @@ import app.liftbeats.design.*
 import app.liftbeats.voice.DuckSettings
 import app.liftbeats.voice.LoudnessSettings
 import app.liftbeats.voice.MicChoice
-import app.liftbeats.voice.MicGain
-import kotlin.math.roundToInt
+import app.liftbeats.voice.VoiceGain
 
 data class SettingsState(
     val theme: ThemeMode,
@@ -33,12 +32,20 @@ data class SettingsState(
     val style: AppStyle,
     val mic: MicChoice,
     val micGainDb: Int,
+    val friendsGainDb: Int,
+    val musicBoostDb: Int,
+    val musicBoostRange: IntRange,
+    val musicAllowed: Boolean,
+    val folders: List<String>,
     val loudness: LoudnessSettings,
     val duck: DuckSettings,
     /** Null while nobody is talking or no room is open. */
     val talkingDb: Int?,
     val inRoom: Boolean,
     val prefer5Ghz: Boolean,
+    val via: Via,
+    /** Android may stop the app with the screen off unless the user exempts it. */
+    val batteryLimited: Boolean,
     val version: String,
     val messages: List<String>,
 )
@@ -49,9 +56,17 @@ interface SettingsActions {
     fun setStyle(style: AppStyle)
     fun setMic(choice: MicChoice)
     fun setMicGain(db: Int)
+    fun setFriendsGain(db: Int)
+    fun setMusicBoost(db: Int)
+    fun allowMusic()
+    fun addFolder()
+    fun rescanFolders()
+    fun removeFolders()
     fun setLoudness(settings: LoudnessSettings)
     fun setDuck(settings: DuckSettings)
     fun setPrefer5Ghz(on: Boolean)
+    fun setVia(via: Via)
+    fun openBatterySettings()
     fun shareMessages()
 }
 
@@ -63,35 +78,27 @@ fun SettingsScreen(state: SettingsState, actions: SettingsActions, modifier: Mod
     ScreenTitle("Settings")
     SectionTitle("Appearance")
     Panel {
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            ThemeMode.entries.forEachIndexed { i, mode ->
-                SegmentedButton(
-                    mode == state.theme, { actions.setTheme(mode) }, SegmentedButtonDefaults.itemShape(i, ThemeMode.entries.size, LocalAppStyle.current.buttonShape),
-                    colors = SegmentedButtonDefaults.colors(
-                        activeContainerColor = MaterialTheme.colorScheme.primary, activeContentColor = MaterialTheme.colorScheme.onPrimary,
-                        inactiveContainerColor = Color.Transparent,
-                    ),
-                    icon = {},
-                ) { Text(mode.label) }
-            }
-        }
+        Choices(ThemeMode.entries, state.theme, { it.label }, actions::setTheme)
         Colors(state.palette, isDark(state.theme), actions::setPalette)
     }
     SectionTitle("Style")
     Styles(state, actions::setStyle)
+    SectionTitle("Volume boost")
+    Panel {
+        LevelSlider("Music", if (state.musicBoostDb == 0) "Normal" else "+${state.musicBoostDb} dB", state.musicBoostDb, state.musicBoostRange, actions::setMusicBoost)
+        LevelSlider("Friends' voices", gainText(state.friendsGainDb), state.friendsGainDb, VoiceGain.FRIENDS, actions::setFriendsGain)
+        LevelSlider("Microphone volume", gainText(state.micGainDb), state.micGainDb, VoiceGain.MIC, actions::setMicGain)
+        Quiet("These go beyond the phone's own volume. Start low: loud sound can damage your hearing. The microphone setting changes how loud friends hear you.")
+    }
     SectionTitle("Microphone")
     Panel {
-        val earbuds = state.mic == MicChoice.EARBUDS
-        SwitchRow(
-            "Use the earbuds' microphone", earbuds, { actions.setMic(if (it) MicChoice.EARBUDS else MicChoice.PHONE) },
-            detail = if (earbuds) "Music drops to call quality on most Bluetooth earbuds while you talk."
-            else "Using the phone's microphone. Music keeps full quality.",
-        )
-        val gain = state.micGainDb
-        LevelSlider("Microphone volume", if (gain == 0) "Normal" else "%+d dB".format(gain), gain, MicGain.RANGE, actions::setMicGain)
-        Text(
-            "How loud friends hear you. The talking volume beep is not affected.",
-            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        Choices(MicChoice.entries, state.mic, { when (it) { MicChoice.AUTO -> "Automatic"; MicChoice.EARBUDS -> "Earbuds"; MicChoice.PHONE -> "Phone" } }, actions::setMic)
+        Quiet(
+            when (state.mic) {
+                MicChoice.AUTO -> "Keeps your music at full quality. While music plays on Bluetooth earbuds, the phone's microphone listens, so keep the phone near. Otherwise the earbuds' microphone is used."
+                MicChoice.EARBUDS -> "Always the earbuds' microphone. On most Bluetooth earbuds, music drops to phone-call quality while you talk. That is a Bluetooth limit."
+                MicChoice.PHONE -> "Always the phone's microphone. Music keeps full quality."
+            },
         )
     }
     SectionTitle("Music while friends talk")
@@ -102,12 +109,34 @@ fun SettingsScreen(state: SettingsState, actions: SettingsActions, modifier: Mod
     }
     SectionTitle("Talking volume")
     Loudness(state, actions::setLoudness)
+    SectionTitle("Music library")
+    Panel {
+        if (!state.musicAllowed) {
+            Quiet("Lift Beats cannot see the music on this phone yet.")
+            QuietButton("Allow access to music", actions::allowMusic, Modifier.fillMaxWidth(), LiftIcons.Music)
+        }
+        if (state.folders.isNotEmpty()) InfoRow("Added folders", state.folders.joinToString())
+        QuietButton("Add a folder", actions::addFolder, Modifier.fillMaxWidth(), LiftIcons.Folder)
+        if (state.folders.isNotEmpty()) {
+            QuietButton("Look for new songs", actions::rescanFolders, Modifier.fillMaxWidth(), LiftIcons.Again)
+            QuietButton("Forget added folders", actions::removeFolders, Modifier.fillMaxWidth())
+        }
+    }
     SectionTitle("Connection")
     Panel {
+        Choices(Via.entries, state.via, { it.label }, actions::setVia)
+        Quiet("${state.via.note} Applies to the next room.")
         SwitchRow(
             "Create rooms on 5 GHz", state.prefer5Ghz, actions::setPrefer5Ghz,
             detail = "Less Bluetooth interference, but some phones cannot join. Applies to the next room.",
         )
+    }
+    if (state.batteryLimited) {
+        SectionTitle("Battery")
+        Panel {
+            Quiet("Android may stop a room when the screen has been off for a while. To prevent that, find Lift Beats in this list and choose Unrestricted or Don't optimize.")
+            QuietButton("Open battery settings", actions::openBatterySettings, Modifier.fillMaxWidth())
+        }
     }
     SectionTitle("Help")
     Panel {
@@ -118,6 +147,25 @@ fun SettingsScreen(state: SettingsState, actions: SettingsActions, modifier: Mod
             QuietButton("Share these messages", actions::shareMessages, Modifier.fillMaxWidth(), LiftIcons.Share)
             state.messages.asReversed().forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
         }
+    }
+}
+
+private fun gainText(db: Int) = if (db == 0) "Normal" else "%+d dB".format(db)
+
+@Composable
+private fun Quiet(text: String) = Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+@Composable
+private fun <T> Choices(all: List<T>, current: T, label: (T) -> String, onPick: (T) -> Unit) = SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+    all.forEachIndexed { i, choice ->
+        SegmentedButton(
+            choice == current, { onPick(choice) }, SegmentedButtonDefaults.itemShape(i, all.size, LocalAppStyle.current.buttonShape),
+            colors = SegmentedButtonDefaults.colors(
+                activeContainerColor = MaterialTheme.colorScheme.primary, activeContentColor = MaterialTheme.colorScheme.onPrimary,
+                inactiveContainerColor = Color.Transparent,
+            ),
+            icon = {},
+        ) { Text(label(choice), maxLines = 1) }
     }
 }
 
@@ -184,16 +232,5 @@ private fun Loudness(state: SettingsState, onChange: (LoudnessSettings) -> Unit)
     Text(
         "Levels are estimates. Adjust the calibration to match a real sound meter.",
         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-}
-
-@Composable
-private fun LevelSlider(title: String, shown: String, value: Int, range: IntRange, onChange: (Int) -> Unit) {
-    InfoRow(title, shown)
-    Slider(
-        value.toFloat(), { onChange(it.roundToInt()) },
-        Modifier.semantics { contentDescription = title; stateDescription = shown },
-        valueRange = range.first.toFloat()..range.last.toFloat(),
-        colors = SliderDefaults.colors(inactiveTrackColor = MaterialTheme.colorScheme.outlineVariant),
     )
 }

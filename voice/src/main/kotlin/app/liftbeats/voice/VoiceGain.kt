@@ -4,16 +4,16 @@ import kotlin.math.abs
 import kotlin.math.pow
 
 /**
- * Makes the user's voice louder or quieter for friends. A boost backs off on loud peaks, because
+ * Makes a voice louder or quieter. A boost backs off on loud peaks, because
  * cutting the tops off the sound wave would make the voice crackle.
  */
-class MicGain {
+class VoiceGain(private val range: IntRange) {
     @Volatile var db: Int = 0
-        set(value) { field = value.coerceIn(RANGE) }
+        set(value) { field = value.coerceIn(range) }
 
     private var current = 1f
 
-    /** Changes [pcm] in place. Call once per microphone frame. */
+    /** Changes [pcm] in place. Call once per frame. */
     fun apply(pcm: ShortArray) {
         val wanted = 10f.pow(db / 20f)
         if (db == 0 && current == 1f) return
@@ -32,7 +32,10 @@ class MicGain {
     }
 
     companion object {
-        val RANGE = -20..20
+        /** The user's own microphone. */
+        val MIC = -20..30
+        /** Friends' voices. */
+        val FRIENDS = -20..20
         private const val CEILING = 30_000f
         private const val RECOVERY = 1.12f // About 1 dB per frame.
     }

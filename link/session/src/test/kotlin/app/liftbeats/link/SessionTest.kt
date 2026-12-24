@@ -67,14 +67,14 @@ class SessionTest {
 
     private fun host(maxGuests: Int = 4): Triple<HostSession, Recorder, InetSocketAddress> {
         val r = Recorder(); val s = DatagramSocket(0, InetAddress.getLoopbackAddress())
-        val h = HostSession(s, identity, "Host", r, fast, maxGuests)
+        val h = HostSession(UdpLink(s), identity, "Host", r, fast, maxGuests)
         h.start(); open += AutoCloseable { h.close() }
         return Triple(h, r, InetSocketAddress(InetAddress.getLoopbackAddress(), s.localPort))
     }
 
     private fun guest(name: String, to: InetSocketAddress, invite: Invite = identity.invite): Pair<GuestSession, Recorder> {
         val r = Recorder()
-        val g = GuestSession(DatagramSocket(0, InetAddress.getLoopbackAddress()), to, invite, name, r, fast)
+        val g = GuestSession(UdpLink(DatagramSocket(0, InetAddress.getLoopbackAddress())), to, invite, name, r, fast)
         g.start(); open += AutoCloseable { g.close() }
         return g to r
     }

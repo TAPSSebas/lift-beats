@@ -35,7 +35,6 @@ enum class AppStyle(
     /** Small headings in spaced capitals. */
     internal val capitals: Boolean = false,
 ) {
-    DOTS("Dots", "Dot lettering and thin lines, inspired by Nothing", FontFamily.Default, PanelLook.OUTLINED, 20, true, capitals = true),
     SMOOTH("Smooth", "Big, bold and round", FontFamily.Default, PanelLook.FILLED, 28, true),
     STUDIO("Studio", "Like a music magazine, with vinyl covers", FontFamily.Serif, PanelLook.OUTLINED, 4, false),
     TERMINAL("Terminal", "An old computer that plays music", FontFamily.Monospace, PanelLook.FILLED, 0, false),
@@ -49,10 +48,10 @@ enum class AppStyle(
             return Shapes(extraSmall = r(0.3f), small = r(0.6f), medium = r(1f), large = r(1.3f), extraLarge = r(1.3f))
         }
 
-    companion object { fun named(name: String?) = entries.firstOrNull { it.name == name } ?: DOTS }
+    companion object { fun named(name: String?) = entries.firstOrNull { it.name == name } ?: SMOOTH }
 }
 
-val LocalAppStyle = staticCompositionLocalOf { AppStyle.DOTS }
+val LocalAppStyle = staticCompositionLocalOf { AppStyle.SMOOTH }
 
 internal fun Typography.with(font: FontFamily): Typography {
     fun TextStyle.f() = copy(fontFamily = font)
@@ -70,8 +69,7 @@ fun StyledTitle(text: String, modifier: Modifier = Modifier, small: Boolean = fa
     val spoken = modifier.clearAndSetSemantics { contentDescription = text; heading() }
     val size = if (small) 20.sp else 36.sp
     when (LocalAppStyle.current) {
-        AppStyle.DOTS -> DotText(text, modifier, if (small) 2.dp else 4.dp)
-        AppStyle.ARCADE -> DotText(text, modifier, if (small) 2.dp else 4.dp, MaterialTheme.colorScheme.primary, square = true)
+        AppStyle.ARCADE -> PixelText(text, modifier, if (small) 2.dp else 4.dp)
         AppStyle.SMOOTH -> Text(text, spoken, color, fontSize = size, fontWeight = FontWeight.Black, maxLines = 1)
         AppStyle.STUDIO -> Text(text, spoken, color, fontSize = size * 1.1f, fontFamily = FontFamily.Serif, maxLines = 1)
         AppStyle.TERMINAL -> Text(

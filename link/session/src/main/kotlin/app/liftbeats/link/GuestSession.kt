@@ -1,22 +1,20 @@
 package app.liftbeats.link
 
 import com.southernstorm.noise.protocol.HandshakeState
-import java.net.DatagramSocket
-import java.net.SocketAddress
 import java.security.GeneralSecurityException
 import java.security.SecureRandom
 
 /** Runs on a friend's phone. Reconnects by itself after a drop until [Timing.giveUpAfterMs]. */
 class GuestSession(
-    socket: DatagramSocket,
-    private val host: SocketAddress,
+    link: PacketLink,
+    private val host: Any,
     private val invite: Invite,
     private val name: String,
     listener: SessionListener,
     private val timing: Timing = Timing(),
     /** Keep this stable across sessions so the host recognises a returning friend. */
     private val guestId: ByteArray = newGuestId(),
-) : UdpSession(socket, listener) {
+) : LinkSession(link, listener) {
 
     init { require(guestId.size == Wire.GUEST_ID_SIZE) }
 
@@ -30,6 +28,7 @@ class GuestSession(
     private var nextSend = 0L
     private var retryMs = timing.retryMinMs
     @Volatile private var channel: SecureChannel? = null
+    @Volatile private var status = Wire.flags(muted = false, onCall = false)
 
     override fun start() {
         searchingSince = nowMs()
@@ -41,13 +40,16 @@ class GuestSession(
         send(Wire.audio(VoiceFrame(0, seq, last, opus)))
     }
 
+    override fun setStatus(muted: Boolean, onCall: Boolean) { status = Wire.flags(muted, onCall); sendStatus() }
+    private fun sendStatus() = send(byteArrayOf(Wire.STATUS, status.toByte()))
+
     override fun close() {
         if (!running) return
         repeat(3) { send(byteArrayOf(Wire.BYE)) }
         finish(CloseReason.LOCAL)
     }
 
-    override fun onPacket(data: ByteArray, length: Int, from: SocketAddress) {
+    override fun onPacket(data: ByteArray, length: Int, from: Any) {
         if (from != host) return
         when (data[0]) {
             Wire.WELCOME -> onWelcome(data, length)
@@ -109,6 +111,7 @@ class GuestSession(
         if (now < nextSend) return
         if (state == SessionState.CONNECTED) {
             send(Wire.time(Wire.PING, System.nanoTime()))
+            sendStatus() // Repeated, so a lost one corrects itself.
             nextSend = now + timing.heartbeatMs
         } else {
             if (handshake == null) beginHandshake()

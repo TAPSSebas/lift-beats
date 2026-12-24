@@ -1,23 +1,21 @@
 package app.liftbeats.link
 
 import com.southernstorm.noise.protocol.HandshakeState
-import java.net.DatagramSocket
-import java.net.SocketAddress
 import java.security.GeneralSecurityException
 import java.security.MessageDigest
 
 /** Runs on the hosting phone: admits friends and relays every voice frame to the others. */
 class HostSession(
-    socket: DatagramSocket,
+    link: PacketLink,
     private val identity: HostIdentity,
     private val name: String,
     listener: SessionListener,
     private val timing: Timing = Timing(),
     private val maxGuests: Int = 4,
-) : UdpSession(socket, listener) {
+) : LinkSession(link, listener) {
 
     private class Guest(
-        val address: SocketAddress,
+        val address: Any,
         val guestId: String,
         val name: String,
         val channel: SecureChannel,
@@ -28,12 +26,29 @@ class HostSession(
     ) {
         var state = MemberState.CONNECTED
         var rttMs: Int? = null
+        var muted = false
+        var onCall = false
     }
 
     private val lock = Any()
-    private val pending = LinkedHashMap<SocketAddress, Guest>()
-    private val guests = LinkedHashMap<SocketAddress, Guest>()
+    private val pending = LinkedHashMap<Any, Guest>()
+    private val guests = LinkedHashMap<Any, Guest>()
     private var nextBeat = 0L
+    @Volatile private var muted = false
+    @Volatile private var onCall = false
+    /** The invite for people who join through a code comparison. Set it to the network that really came up. */
+    @Volatile var currentInvite: Invite = identity.invite
+    /** Whether people without an invite may ask to join. */
+    @Volatile var welcomesStrangers = true
+    private val desk = PairingDesk(identity.invite.hostKey, name, { currentInvite.encode() }, ::transmit, listener::onJoinRequests)
+
+    fun answer(request: Long, allow: Boolean) = desk.answer(request, allow, nowMs())
+
+    override fun setStatus(muted: Boolean, onCall: Boolean) {
+        this.muted = muted
+        this.onCall = onCall
+        if (running) publishMembers()
+    }
 
     override fun start() {
         super.start()
@@ -53,14 +68,15 @@ class HostSession(
         listener.onState(SessionState.CLOSED, CloseReason.LOCAL)
     }
 
-    override fun onPacket(data: ByteArray, length: Int, from: SocketAddress) {
+    override fun onPacket(data: ByteArray, length: Int, from: Any) {
         when (data[0]) {
             Wire.HELLO -> onHello(data.copyOf(length), from)
             Wire.DATA -> onData(data, length, from)
+            Pairing.ASK, Pairing.REVEAL -> if (welcomesStrangers) desk.onPacket(data, from, nowMs())
         }
     }
 
-    private fun onHello(hello: ByteArray, from: SocketAddress) {
+    private fun onHello(hello: ByteArray, from: Any) {
         synchronized(lock) {
             // Our reply was lost: repeat it rather than starting a second handshake.
             (pending[from] ?: guests[from])?.takeIf { it.hello.contentEquals(hello) }?.let {
@@ -81,8 +97,10 @@ class HostSession(
             val guestName = String(payload, fixed, n - fixed)
 
             synchronized(lock) {
-                val existing = guests.values.firstOrNull { it.guestId == guestId }
-                val id = existing?.id ?: (1..maxGuests).firstOrNull { c -> guests.values.none { it.id == c } } ?: FULL
+                val existing = guests.values.firstOrNull { it.guestId == guestId } ?: pending.values.firstOrNull { it.guestId == guestId }
+                val free = (1..maxGuests).filter { c -> guests.values.none { it.id == c } }
+                // Friends who join at the same moment must not be offered the same place.
+                val id = existing?.id ?: free.firstOrNull { c -> pending.values.none { it.id == c } } ?: free.firstOrNull() ?: FULL
                 val reply = ByteArray(128)
                 reply[0] = Wire.WELCOME
                 val size = 1 + hs.writeMessage(reply, 1, byteArrayOf(id.toByte()), 0, 1)
@@ -102,7 +120,7 @@ class HostSession(
         }
     }
 
-    private fun onData(data: ByteArray, length: Int, from: SocketAddress) {
+    private fun onData(data: ByteArray, length: Int, from: Any) {
         var changed = false
         var plain: ByteArray? = null
         val guest = synchronized(lock) {
@@ -138,12 +156,18 @@ class HostSession(
             }
             Wire.PING -> Wire.readTime(p)?.let { send(guest, Wire.time(Wire.PONG, it)) }
             Wire.PONG -> Wire.readTime(p)?.let { guest.rttMs = ((System.nanoTime() - it) / 1_000_000).toInt() }
+            Wire.STATUS -> if (p.size >= 2) {
+                val m = p[1].toInt() and 1 != 0
+                val c = p[1].toInt() and 2 != 0
+                if (guest.muted != m || guest.onCall != c) { guest.muted = m; guest.onCall = c; changed = true }
+            }
             Wire.BYE -> { synchronized(lock) { guests.remove(from) }; changed = true }
         }
         if (changed) publishMembers()
     }
 
     override fun onTick(now: Long) {
+        desk.onTick(now)
         if (now < nextBeat) return
         nextBeat = now + timing.heartbeatMs
         synchronized(lock) {
@@ -157,8 +181,8 @@ class HostSession(
 
     private fun publishMembers() {
         val members = synchronized(lock) {
-            listOf(Member(HOST_ID, name, MemberState.CONNECTED, null)) +
-                guests.values.map { Member(it.id, it.name, it.state, it.rttMs) }
+            listOf(Member(HOST_ID, name, MemberState.CONNECTED, null, muted, onCall)) +
+                guests.values.map { Member(it.id, it.name, it.state, it.rttMs, it.muted, it.onCall) }
         }
         listener.onMembers(members)
         // Repeated every heartbeat, so a lost roster packet corrects itself.

@@ -25,23 +25,11 @@ fun CoverArt(seed: String, modifier: Modifier = Modifier) {
     val panel = MaterialTheme.colorScheme.surfaceVariant
     Canvas(modifier.aspectRatio(1f).background(panel).clipToBounds()) {
         when (style) {
-            AppStyle.DOTS -> dots(r, on)
             AppStyle.SMOOTH -> bubbles(r, on)
             AppStyle.STUDIO -> vinyl(r, on, panel)
             AppStyle.TERMINAL -> bars(r, on)
             AppStyle.ARCADE -> alien(r, on, panel)
         }
-    }
-}
-
-private const val GRID = 9
-
-private fun DrawScope.dots(r: FloatArray, on: Color) {
-    val step = size.width / (GRID + 2)
-    for (y in 0 until GRID) for (x in 0 until GRID) {
-        val v = r[y * 5 + minOf(x, GRID - 1 - x)]
-        val lit = v < 0.62f
-        drawCircle(on, step * if (lit) 0.16f + v * 0.48f else 0.06f, Offset((x + 1.5f) * step, (y + 1.5f) * step), if (lit) 1f else 0.35f)
     }
 }
 

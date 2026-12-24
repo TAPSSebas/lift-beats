@@ -8,8 +8,6 @@ import android.os.Handler
 import android.os.Looper
 import java.util.concurrent.atomic.AtomicInteger
 
-enum class MicChoice { EARBUDS, PHONE }
-
 /**
  * Chooses the microphone. Bluetooth earbuds only offer theirs over a call-style link, so while it
  * is open the music has to use that link too; [onRoute] says which output to play on (null means
@@ -27,8 +25,15 @@ internal class MicRoute(
     /** Changes whenever the best microphone may have changed, so an open one can be reopened. */
     val version get() = changes.get()
 
-    @Volatile var choice = MicChoice.EARBUDS
+    @Volatile var choice = MicChoice.AUTO
         set(v) { if (field != v) { field = v; changes.incrementAndGet() } }
+
+    /**
+     * Music that starts takes full quality back at once. When it stops, the microphone in use stays
+     * until the next time the user talks, so a pause does not interrupt a sentence.
+     */
+    @Volatile var musicPlaying = false
+        set(v) { val started = v && !field; field = v; if (started && active && choice == MicChoice.AUTO) changes.incrementAndGet() }
 
     private val devices = object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>) = check(added)
@@ -44,11 +49,12 @@ internal class MicRoute(
     fun prepare(keepWaiting: () -> Boolean): AudioDeviceInfo? {
         val inputs = audio.getDevices(AudioManager.GET_DEVICES_INPUTS)
         val builtIn = inputs.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_MIC }
-        if (choice == MicChoice.PHONE) { release(); return builtIn }
-        val target = BLUETOOTH.firstNotNullOfOrNull { t -> audio.availableCommunicationDevices.firstOrNull { it.type == t } }
+        val links = audio.availableCommunicationDevices.filter { it.type in BLUETOOTH }
+        val pick = MicPolicy.pick(choice, musicPlaying, (inputs.map { it.type }.filter { it !in BLUETOOTH } + links.map { it.type }).toSet())
+        val target = links.firstOrNull { it.type == pick }
         if (target == null) {
             release()
-            return inputs.firstOrNull { it.type in WIRED } ?: builtIn
+            return inputs.firstOrNull { it.type == pick } ?: builtIn
         }
         if (bluetooth?.id != target.id || audio.communicationDevice?.id != target.id) {
             audio.mode = AudioManager.MODE_IN_COMMUNICATION

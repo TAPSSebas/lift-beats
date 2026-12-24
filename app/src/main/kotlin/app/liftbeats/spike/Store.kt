@@ -9,6 +9,7 @@ import app.liftbeats.design.ThemeMode
 import app.liftbeats.link.GuestSession
 import app.liftbeats.link.HostIdentity
 import app.liftbeats.link.Invite
+import app.liftbeats.settings.Via
 import app.liftbeats.voice.DuckSettings
 import app.liftbeats.voice.LoudnessSettings
 import app.liftbeats.voice.MicChoice
@@ -46,9 +47,27 @@ class Store(context: Context) {
         get() = prefs.getBoolean("prefer_5ghz", false)
         set(v) = prefs.edit { putBoolean("prefer_5ghz", v) }
 
+    var via: Via
+        get() = Via.entries.firstOrNull { it.name == prefs.getString("via", null) } ?: Via.AUTO
+        set(v) = prefs.edit { putString("via", v.name) }
+
+    var openToNearby: Boolean
+        get() = prefs.getBoolean("open_to_nearby", true)
+        set(v) = prefs.edit { putBoolean("open_to_nearby", v) }
+
+    var openMic: Boolean
+        get() = prefs.getBoolean("open_mic", false)
+        set(v) = prefs.edit { putBoolean("open_mic", v) }
+
     var mic: MicChoice
-        get() = if (prefs.getBoolean("phone_mic", false)) MicChoice.PHONE else MicChoice.EARBUDS
-        set(v) = prefs.edit { putBoolean("phone_mic", v == MicChoice.PHONE) }
+        get() = MicChoice.entries.firstOrNull { it.name == prefs.getString("mic", null) }
+            // Before 0.7 there was only an on/off switch, and "earbuds" spoiled music while talking.
+            ?: if (prefs.getBoolean("phone_mic", false)) MicChoice.PHONE else MicChoice.AUTO
+        set(v) = prefs.edit { putString("mic", v.name) }
+
+    var friendsGainDb: Int
+        get() = prefs.getInt("friends_gain_db", 0)
+        set(v) = prefs.edit { putInt("friends_gain_db", v) }
 
     var micGainDb: Int
         get() = prefs.getInt("mic_gain_db", 0)

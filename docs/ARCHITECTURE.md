@@ -37,8 +37,8 @@ Consequences:
 | **Wi-Fi Direct group with fixed name and password** | Several; limit depends on the phone | **Primary** |
 | **Same Wi-Fi network or a manual hotspot** | Several | **Supported.** Same voice code, found automatically with mDNS |
 | Local-only hotspot | Several | **Backup host mode.** Before Android 16 the system picks a name and password, so friends must scan a new code each session |
-| **Bluetooth Classic (RFCOMM)** | 2 | **Fallback.** Shares the radio with Bluetooth headphones, so expect more delay and possible stutter **[test]** |
-| Bluetooth LE | n/a | Possible later for "friend nearby" hints; not for voice in v1 |
+| **Bluetooth LE (L2CAP channel)** | 5 | **Fallback.** Needs no Android pairing screen and is found by scanning. Shares the radio with Bluetooth headphones, so expect more delay and possible stutter **[test]** |
+| Bluetooth Classic (RFCOMM) | 2 | Rejected: needs Android pairing or a phone made visible by hand |
 | Wi-Fi Aware | Several | Rejected: optional hardware, not confirmed on these phones |
 | Google Nearby Connections | Several | Rejected: needs Google Play services and hides which radio is used |
 
@@ -49,7 +49,13 @@ Consequences:
 3. If that fails, it falls back to Android's Wi-Fi request API (`WifiNetworkSpecifier`). Android shows an approval dialog the first time and can skip it for an access point already approved.
 4. The host's details are saved, so reconnecting does not need a new scan **[test]**.
 
-Nearby scanning is also offered. Wi-Fi Direct discovery requires the phone's Location setting to be on; the QR path does not use that discovery.
+### Finding rooms nearby
+
+A host announces its room over mDNS on the Wi-Fi network it is on, and over Bluetooth LE. The announcement holds a tag that changes every hour, which only a phone with the invite can recognise. If the host allows it (on by default), it also holds the host's name, so others can ask to join.
+
+Someone without an invite pairs first. The guest commits to a secret, both sides reveal, and both phones show a six-digit code made from everything exchanged. The host allows it and the guest confirms it; only then does the invite travel, encrypted for that guest. An attacker in between has one chance in a million of matching codes.
+
+The guest tries the same Wi-Fi network, then Wi-Fi Direct, then Android's Wi-Fi window, then Bluetooth. A setting limits this to Wi-Fi or Bluetooth. One host serves Wi-Fi and Bluetooth friends in the same room. If the host's Wi-Fi network disappears, it is rebuilt while the room goes on.
 
 ### Invite links
 
@@ -79,14 +85,15 @@ The first phone test (app 0.1) had a Phone (1) that could neither create nor joi
 ## 4. Voice
 
 ```
-mic -> echo/noise/gain processing -> Opus encode -> encrypt -> UDP or RFCOMM -> host relay
+mic -> echo/noise/gain processing -> silence gate -> Opus encode -> encrypt -> UDP or Bluetooth -> host relay
 host relay -> decrypt -> jitter buffer -> Opus decode -> mix friends -> speaker/headphones
 ```
 
 - **Opus**, mono, 20 ms frames, about 24 kbit/s, with loss concealment. Five phones talking at once is still under roughly 1 Mbit/s in total.
 - **Own small pipeline rather than full WebRTC.** WebRTC is the strongest alternative: its jitter buffer and echo control are excellent. But it is built around IP networks, so Bluetooth would need a second voice system. One packet format over both links is simpler. We pay for that by writing and tuning a jitter buffer.
 - **If the Wi-Fi test in section 8 shows poor quality, switch Wi-Fi voice to WebRTC.** The `voice` module boundary allows it.
-- **Push-to-talk is the default**; open mic is optional.
+- **Push-to-talk is the default**; open mic is optional, starts muted, and does not send silence. The limit between voice and silence follows the background noise.
+- **Delay shown in the app is an estimate:** half the round trip, plus the buffer, plus 60 ms for Android's own audio.
 - **Target delay:** under 150 ms mouth to ear with wired headphones or the speaker **[test]**. Bluetooth headphones add their own delay, which the app cannot remove.
 - **Group size:** designed for up to 5 phones. Only the sizes we test will be advertised.
 
@@ -98,15 +105,19 @@ A standard Noise handshake from an existing library, not home-made cryptography,
 
 The usual problem is Bluetooth headphones. When an app uses their microphone, they switch from the music profile (A2DP) to the call profile (HFP), and music sounds like a phone call.
 
-| Mode | Microphone | Music quality | Use |
-|---|---|---|---|
-| **Earbud mic (default)** | Earbuds | Call quality on classic Bluetooth while talking | Phone in a bag, pocket or locker |
-| **Phone mic** | Phone | Full | Phone within reach, such as in an armband or on a bench |
-| **Wired headset** | Headset | Full | Best overall |
-| **Loudspeaker** | Phone | Full, lowered while talking | Push-to-talk only, to avoid echo |
+| Mode | Microphone | Music quality |
+|---|---|---|
+| **Automatic (default)** | Phone while music plays on classic Bluetooth earbuds, otherwise earbuds | Full while talking |
+| **Earbuds** | Always the earbuds | Call quality on classic Bluetooth while talking |
+| **Phone** | Always the phone | Full |
 
-- **Earbud link:** it opens when the user talks and closes 5 seconds after they stop, so music returns to full quality. With an open microphone it stays open. Opening it takes a moment, so the first word of push-to-talk can be cut off **[test]**. Earbuds with LE Audio may avoid the quality drop **[test]**.
-- **Mixing:** Android already mixes several streams from one app. Music and voice share a single audio focus request, so they never pause each other.
+Wired and LE Audio earbuds do not have this problem, so Automatic uses their microphone.
+
+- **Why Automatic:** before 0.7 the earbuds' microphone was always used, and music quality dropped whenever the user talked. That is a limit of classic Bluetooth, not something an app can repair.
+- **Earbud link:** it opens when the user talks and closes 5 seconds after they stop. Opening it takes a moment, so the first word of push-to-talk can be cut off **[test]**.
+- **Loudspeaker:** the user's own music is lowered during push-to-talk so it does not reach friends. An open microphone there shows an echo warning.
+- **Boosts:** music uses Android's loudness effect, up to +15 dB. Voices use the app's own gain, which backs off on peaks.
+- **Mixing:** Android already mixes several streams from one app. Only the music player asks for audio focus, so music and voice never pause each other.
 - **Ducking:** the app lowers its own music when a friend speaks, by an adjustable amount.
 - **Echo:** Android's voice microphone source uses echo cancellation where the phone has it. Whether it also removes our own music from the loudspeaker is uncertain, hence push-to-talk there **[test]**.
 - **Incoming call:** the microphone stops, music pauses, and friends see "On a call". Music resumes afterwards if it was playing.
@@ -124,11 +135,11 @@ The app estimates how loudly the user talks and beeps in their own headphones ab
 
 | Area | Choice |
 |---|---|
-| Language and UI | Kotlin, Jetpack Compose, Material 3 with a custom Nothing-inspired theme |
+| Language and UI | Kotlin, Jetpack Compose, Material 3 with a custom theme |
 | Music | Media3 ExoPlayer and `MediaSessionService` (background play, lock-screen controls) |
-| Library data | MediaStore, folder import through the system picker, Room for playlists, DataStore for settings |
+| Library data | MediaStore, folder import through the system picker. Playlists and queue are small JSON files and settings use SharedPreferences; a database would add weight without a benefit at this size |
 | Voice | AudioRecord/AudioTrack first; Oboe only if measured delay requires it. libopus through the NDK |
-| Structure | Coroutines and Flow, Hilt, Gradle modules |
+| Structure | Coroutines and Flow, Gradle modules, no injection framework |
 
 Flutter and React Native were rejected: the difficult parts would all be native Android code anyway.
 
@@ -137,36 +148,27 @@ MP3, WAV, FLAC, AAC, M4A (AAC) and OGG are covered by Media3 and Android's decod
 ### Modules
 
 ```
-app                 navigation, dependency wiring
-core:model          shared types
-core:design         theme and reusable components
-core:audio-session  the only owner of focus, routing, ducking, interruptions
-music:library       scanning, metadata, artwork, playlists
-music:player        playback engine, queue, media session
-link:api            Transport interface shared by all connections
-link:discovery      QR, mDNS, Wi-Fi Direct and Bluetooth discovery
-link:wifi           Wi-Fi Direct, hotspot, same network
-link:bluetooth      RFCOMM
-link:session        handshake, members, heartbeat, reconnect, relay
-voice               capture, codec, jitter buffer, mixing
+app             navigation, room service, Wi-Fi Direct, nearby search, Bluetooth
+core:design     theme and reusable components
+music:library   scanning, folders, artwork, playlists
+music:player    playback, queue, lock-screen session
+link:session    encryption, pairing, members, relay, reconnect, packet links
+voice           capture, codec, silence gate, jitter buffer, mixing, microphone choice
 feature:music / feature:connect / feature:settings
 ```
-
-Built so far: `app`, `core:design`, `link:session`, `voice` and the three `feature` modules. The rest are planned; until then `app` holds the Wi-Fi link and the player.
 
 ### Interface (step 2)
 
 - Three sections: Music, Connect and Settings. The mini-player shows on all of them, and an open room shows on the others, so a live microphone is never hidden.
 - Screens receive plain state and an actions interface. They know nothing about Android services, which keeps them easy to replace and test.
 - Dark, light and system themes, each with five presets. A test checks that all text reaches a contrast of 4.5 to 1.
-- Five styles (Dots, Smooth, Studio, Terminal, Arcade) change lettering, corners, panels, stand-in covers and waves, and never colors, so every style works with every preset. They live in `AppStyle` in `core:design`; screens do not know which one is active. They use Android's own fonts, so nothing extra is bundled.
-- The Music section shows clearly marked sample songs until step 3. They cannot play; a real file can be opened instead.
+- Four styles (Smooth, Studio, Terminal, Arcade) change lettering, corners, panels, stand-in covers and waves, and never colors, so every style works with every preset. They live in `AppStyle` in `core:design`; screens do not know which one is active. They use Android's own fonts, so nothing extra is bundled.
 - Playing music needs no microphone permission. It is only asked for when creating or joining a room.
 - Lowering music while a friend talks is optional, from 3 to 30 dB (10 by default).
 - While a room is open, a bar at the top shows waves that follow the loudness of friends' voices. It is drawn from the sound being played, not a canned animation, and stops redrawing when nobody talks.
-- Microphone volume runs from -20 to +20 dB. It is applied after the loudness meter, so the beep still judges the real voice, and boosts back off on loud peaks instead of clipping.
+- Microphone volume runs from -20 to +30 dB. It is applied after the loudness meter, so the beep still judges the real voice, and boosts back off on loud peaks instead of clipping.
 
-`voice` knows only `Transport`, never Wi-Fi or Bluetooth. That lets us test it with a simulated lossy link.
+Sessions know only `PacketLink`, never Wi-Fi or Bluetooth. That lets tests run five phones over a simulated link that loses and delays packets.
 
 ## 7. Limitations to accept
 
@@ -189,6 +191,17 @@ I recommend one change to the requested order: **test the risky part before buil
 | 5 Voice | Push-to-talk, open mic, mute | Delay and packet loss measured and recorded |
 | 6 Audio integration | Routing modes, ducking, calls | Each row of the section 5 table tested |
 | 7 Hardening | Battery, 3+ phones, long sessions | Results documented |
+
+### Status of steps 3 to 7 (version 0.7)
+
+Built, and tested automatically:
+
+- **3:** all six formats play and seek on a virtual phone; queue, playlists, lock-screen controls and playback with the screen off work.
+- **4:** nearby search, pairing and joining over a real Wi-Fi network; pairing against a simulated attacker and lost packets; rebuilding after Wi-Fi is switched off.
+- **5 and 6:** mute, per-friend volume, silence gate, and pausing for a call.
+- **7:** five simulated phones talking at once for 20 seconds with 3% loss and up to 40 ms of uneven delay per hop.
+
+Only real phones can show: anything over Bluetooth, earbuds, range, real delay, battery life, and long sessions with the screen off. [The phone test](PHONE_TEST.md) covers these.
 
 Step 1.5 must answer:
 

@@ -60,8 +60,7 @@ fun VoiceWave(talking: Boolean, level: () -> Float, modifier: Modifier = Modifie
     val style = LocalAppStyle.current
     Canvas(modifier.fillMaxWidth().height(40.dp).semantics { contentDescription = if (talking) "A friend is talking" else "Nobody is talking" }) {
         when (style) {
-            AppStyle.DOTS -> return@Canvas cells(color, height, phase, 6.dp.toPx(), round = true)
-            AppStyle.ARCADE -> return@Canvas cells(color, height, phase, 8.dp.toPx(), round = false)
+            AppStyle.ARCADE -> return@Canvas cells(color, height, phase, 8.dp.toPx())
             AppStyle.STUDIO -> return@Canvas bars(color, height, phase, 6.dp.toPx(), 2.dp.toPx())
             AppStyle.TERMINAL -> return@Canvas bars(color, height, phase, 10.dp.toPx(), 7.dp.toPx())
             AppStyle.SMOOTH -> Unit
@@ -93,8 +92,8 @@ private fun reach(at: Float, height: Float, phase: Float): Float {
     return sin(PI.toFloat() * at) * height * (0.35f + 0.65f * abs(mix))
 }
 
-/** A grid of dots or blocks that lights up from the middle row. */
-private fun DrawScope.cells(color: Color, height: Float, phase: Float, step: Float, round: Boolean) {
+/** A grid of blocks that lights up from the middle row. */
+private fun DrawScope.cells(color: Color, height: Float, phase: Float, step: Float) {
     val columns = (size.width / step).toInt()
     val half = ((size.height / step).toInt() - 1) / 2
     val left = (size.width - columns * step) / 2
@@ -103,8 +102,7 @@ private fun DrawScope.cells(color: Color, height: Float, phase: Float, step: Flo
         for (row in -lit..lit) {
             val center = Offset(left + (c + 0.5f) * step, size.height / 2 + row * step)
             val alpha = if (lit == 0) 0.45f else 1f
-            if (round) drawCircle(color, step * 0.32f, center, alpha)
-            else drawRect(color, center - Offset(step * 0.4f, step * 0.4f), Size(step * 0.8f, step * 0.8f), alpha)
+            drawRect(color, center - Offset(step * 0.4f, step * 0.4f), Size(step * 0.8f, step * 0.8f), alpha)
         }
     }
 }

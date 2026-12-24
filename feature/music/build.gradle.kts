@@ -11,5 +11,6 @@ android {
 }
 dependencies {
     api(project(":core:design"))
-    testImplementation(libs.junit)
+    api(project(":music:library"))
+    api(project(":music:player"))
 }

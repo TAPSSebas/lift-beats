@@ -16,13 +16,17 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 
 @Composable
 fun ScreenTitle(text: String, modifier: Modifier = Modifier, trailing: @Composable RowScope.() -> Unit = {}) {
@@ -93,13 +97,13 @@ private fun ButtonContent(text: String, icon: ImageVector?) {
 /** A list row with optional art, two lines of text and a trailing slot. */
 @Composable
 fun MediaRow(
-    title: String, detail: String, onClick: () -> Unit, modifier: Modifier = Modifier, art: String? = null,
-    icon: ImageVector? = null, trailing: @Composable () -> Unit = {},
+    title: String, detail: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null,
+    art: (@Composable (Modifier) -> Unit)? = null, trailing: @Composable () -> Unit = {},
 ) = Row(
     modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable(onClick = onClick).padding(vertical = Space.s),
     verticalAlignment = Alignment.CenterVertically,
 ) {
-    if (art != null) CoverArt(art, Modifier.size(52.dp).clip(MaterialTheme.shapes.small))
+    art?.invoke(Modifier.size(52.dp).clip(MaterialTheme.shapes.small))
     if (icon != null) Box(Modifier.size(52.dp).background(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.shapes.small), Alignment.Center) {
         Icon(icon, null)
     }
@@ -114,4 +118,16 @@ fun MediaRow(
 fun StatusDot(color: Color, modifier: Modifier = Modifier) {
     val shown by animateColorAsState(color, label = "status")
     Box(modifier.size(10.dp).background(shown, CircleShape))
+}
+
+/** A slider for whole numbers, with its value in words above it. */
+@Composable
+fun LevelSlider(title: String, shown: String, value: Int, range: IntRange, onChange: (Int) -> Unit) {
+    InfoRow(title, shown)
+    Slider(
+        value.toFloat(), { onChange(it.roundToInt()) },
+        Modifier.semantics { contentDescription = title; stateDescription = shown },
+        valueRange = range.first.toFloat()..range.last.toFloat(),
+        colors = SliderDefaults.colors(inactiveTrackColor = MaterialTheme.colorScheme.outlineVariant),
+    )
 }

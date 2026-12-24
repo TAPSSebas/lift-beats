@@ -82,7 +82,7 @@ fun isDark(mode: ThemeMode) = when (mode) {
 
 @Composable
 fun LiftTheme(
-    mode: ThemeMode = ThemeMode.DARK, palette: Palette = Palette.MONO, style: AppStyle = AppStyle.DOTS, content: @Composable () -> Unit,
+    mode: ThemeMode = ThemeMode.DARK, palette: Palette = Palette.MONO, style: AppStyle = AppStyle.SMOOTH, content: @Composable () -> Unit,
 ) = CompositionLocalProvider(LocalAppStyle provides style) {
     MaterialTheme(palette.scheme(isDark(mode)), style.shapes, LiftType.with(style.font), content)
 }

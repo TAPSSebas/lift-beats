@@ -53,10 +53,10 @@ class VoiceOnDeviceTest {
         val talker = VoiceEngine(context, { seq, last, opus -> guest.sendVoice(seq, last, opus) }, {}, { errors += it })
         val ends = CopyOnWriteArrayList<Boolean>()
         var joined = false
-        val host = HostSession(hostSocket, identity, "Host", object : SessionListener {
+        val host = HostSession(UdpLink(hostSocket), identity, "Host", object : SessionListener {
             override fun onVoice(frame: VoiceFrame) { speaker.onVoice(frame); ends += frame.last }
         })
-        guest = GuestSession(DatagramSocket(0, loop), address, identity.invite, "Guest", object : SessionListener {
+        guest = GuestSession(UdpLink(DatagramSocket(0, loop)), address, identity.invite, "Guest", object : SessionListener {
             override fun onState(state: SessionState, reason: CloseReason?) { if (state == SessionState.CONNECTED) joined = true }
         })
         try {

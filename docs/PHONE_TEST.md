@@ -16,11 +16,11 @@ This checks the risky parts on the real Nothing Phone (1) and Phone (4b) before 
 
 1. On both phones, turn on airplane mode, then turn Wi-Fi back on (and Bluetooth, if using Bluetooth headphones). No Wi-Fi network needs to be connected.
 2. Phone A: **Create a room**. Phone B: **Scan a friend's code**, then scan phone A's code.
-3. Open a music file on each phone.
+3. On each phone, open Music, allow access, and play a song.
 4. Hold the talk button on each phone in turn. The friend should hear you, and their music should get quieter.
 5. With headphones on, turn on **Open microphone** on both phones and turn both screens off. Talk now and then for 15 minutes.
-6. Open **Show connection details** on the Connect screen while talking. "Microphone" should say "Earbuds" and your friend should hear you through them. "Sound" may say "Bluetooth CALL quality" while you talk; with the talk button, it should return to "Bluetooth full quality" about 5 seconds after you stop.
-7. Turn off **Use the earbuds' microphone** in Settings and compare the music quality.
+6. Open **Show connection details** on the Connect screen while talking. With Bluetooth earbuds and music playing, "Microphone" should say "Phone" and "Sound" should stay "Bluetooth full quality". **The music should not get worse while you talk.**
+7. In Settings, set **Microphone** to **Earbuds** and talk again. Your friend should hear you through the earbuds, but expect call-quality music while you talk.
 
 Then swap: phone B creates and phone A joins.
 
@@ -32,7 +32,9 @@ Then swap: phone B creates and phone A joins.
 | Hold to talk and speak at once | Note whether the first word is cut off |
 | Walk away until voice stops, then return | Reconnects by itself |
 | Leave, then **Rejoin the last room** | Joins without a scan |
-| Receive a phone call (airplane mode off) | The microphone pauses, then returns |
+| Receive a phone call (airplane mode off) | Music and microphone pause, your friend sees "On a phone call", and both return |
+| Open microphone, then stay silent | Your friend's music returns to full volume |
+| Tap a friend's name in the room | Their own volume and mute appear |
 
 ## Joining with a link
 
@@ -40,6 +42,20 @@ Then swap: phone B creates and phone A joins.
 2. Phone B: tap the link, then **Join**. If a web page opens first, tap **Open in Lift Beats**.
 
 Receive the message before you lose internet.
+
+## Joining without an invite
+
+1. Phone A: **Create a room**. Phone B: **Find rooms nearby**, then tap phone A's name.
+2. Both phones show a six-digit code. If it is the same, tap **Same code** on B and **Allow** on A.
+
+## Bluetooth only
+
+This has never run on real phones, because a virtual phone has nobody to connect to.
+
+1. On both phones, set **Settings > Connection** to **Bluetooth**. Turn Wi-Fi off.
+2. Create and join a room as above, and talk. Note the delay shown under **Show connection details**.
+3. Repeat with Bluetooth earbuds and music, which share the same radio. Note any stutter.
+4. Walk away until it drops, then return.
 
 ## If a phone cannot create or join
 
@@ -62,6 +78,7 @@ While a friend talks, the line at the top of the app should become moving waves:
 ## Volume settings
 
 - **Lower my music**: with music playing, have a friend talk. Try 10 dB, 20 dB and off. The change is heard at once.
+- **Volume boost > Music**: raise it a little at a time, starting at a low phone volume.
 - **Microphone volume**: ask your friend whether you sound louder or quieter. A strong boost also raises background noise.
 
 ## Getting the results back
@@ -81,3 +98,6 @@ Each session writes a report with delay, loss, output type and drops. With the p
 | Earbud microphone works, music recovers after | not tested | not tested |
 | Round trip and loss | not tested | not tested |
 | Rejoins without a scan | not tested | not tested |
+| Finds the room nearby, codes match | not tested | not tested |
+| Bluetooth only: works, delay, stutter with earbuds | not tested | not tested |
+| Music keeps its quality while talking (Automatic) | not tested | not tested |

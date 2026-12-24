@@ -14,8 +14,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-/** A 5 by 7 dot-matrix alphabet. Each row is five bits, left to right. */
-internal object DotFont {
+/** A 5 by 7 pixel alphabet. Each row is five bits, left to right. */
+internal object PixelFont {
     const val ROWS = 7
     const val COLUMNS = 5
     private val glyphs: Map<Char, IntArray> = listOf(
@@ -35,21 +35,17 @@ internal object DotFont {
     fun rows(c: Char): IntArray = glyphs[c.uppercaseChar()] ?: glyphs.getValue('-')
 }
 
-/** Large title text drawn as dots, or as [square] pixels. Screen readers get the plain words. */
+/** Large title text drawn as pixels. Screen readers get the plain words. */
 @Composable
-fun DotText(
-    text: String, modifier: Modifier = Modifier, dot: Dp = 4.dp, color: Color = MaterialTheme.colorScheme.onBackground,
-    square: Boolean = false,
-) {
-    val columns = text.length * (DotFont.COLUMNS + 1) - 1
-    Canvas(modifier.size(dot * columns, dot * DotFont.ROWS).semantics { contentDescription = text; heading() }) {
-        val step = dot.toPx()
+fun PixelText(text: String, modifier: Modifier = Modifier, pixel: Dp = 4.dp, color: Color = MaterialTheme.colorScheme.primary) {
+    val columns = text.length * (PixelFont.COLUMNS + 1) - 1
+    Canvas(modifier.size(pixel * columns, pixel * PixelFont.ROWS).semantics { contentDescription = text; heading() }) {
+        val step = pixel.toPx()
         text.forEachIndexed { i, c ->
-            DotFont.rows(c).forEachIndexed { y, bits ->
-                for (x in 0 until DotFont.COLUMNS) if ((bits shr (DotFont.COLUMNS - 1 - x)) and 1 == 1) {
-                    val column = i * (DotFont.COLUMNS + 1) + x
-                    if (square) drawRect(color, Offset(column * step, y * step), Size(step * 1.02f, step * 1.02f)) // Overlaps slightly, so no gaps show.
-                    else drawCircle(color, step * 0.42f, Offset((column + 0.5f) * step, (y + 0.5f) * step))
+            PixelFont.rows(c).forEachIndexed { y, bits ->
+                for (x in 0 until PixelFont.COLUMNS) if ((bits shr (PixelFont.COLUMNS - 1 - x)) and 1 == 1) {
+                    // Slightly too large, so that no gaps show between pixels.
+                    drawRect(color, Offset((i * (PixelFont.COLUMNS + 1) + x) * step, y * step), Size(step * 1.02f, step * 1.02f))
                 }
             }
         }

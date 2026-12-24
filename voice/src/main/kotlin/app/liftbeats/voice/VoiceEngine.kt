@@ -9,6 +9,7 @@ import android.media.AudioRecord
 import android.media.AudioTrack
 import android.media.MediaRecorder
 import android.media.audiofx.AcousticEchoCanceler
+import android.media.audiofx.AutomaticGainControl
 import android.media.audiofx.NoiseSuppressor
 import android.os.Process
 import app.liftbeats.link.VoiceFrame
@@ -32,12 +33,20 @@ data class VoiceStats(
 class VoiceEngine(
     context: Context,
     private val send: (seq: Int, last: Boolean, opus: ByteArray) -> Unit,
-    private val onSomeoneTalking: (Boolean) -> Unit,
+    /** The senders who can be heard right now. */
+    private val onTalking: (Set<Int>) -> Unit,
     private val onError: (String) -> Unit,
     private val onRoute: (AudioDeviceInfo?) -> Unit = {},
     private val meter: LoudnessMeter = LoudnessMeter(LoudnessSettings(enabled = false)),
 ) {
-    private class Speaker { val buffer = JitterBuffer(); var decoder: OpusDecoder? = null }
+    private class Speaker {
+        val buffer = JitterBuffer()
+        var decoder: OpusDecoder? = null
+        val gain = VoiceGain(VoiceGain.FRIENDS)
+        var quiet = QUIET_AFTER
+        @Volatile var gainDb = 0
+        @Volatile var muted = false
+    }
 
     private val route = MicRoute(context, { output?.preferredDevice = it; onRoute(it) }, onError)
     @Volatile private var input: AudioRecord? = null
@@ -47,6 +56,7 @@ class VoiceEngine(
     private val wake = lock.newCondition()
     @Volatile private var running = false
     private var wantTalk = false
+    @Volatile private var skipSilence = false
     @Volatile private var output: AudioTrack? = null
 
     fun start() {
@@ -58,19 +68,37 @@ class VoiceEngine(
 
     fun stop() = lock.withLock { running = false; wantTalk = false; wake.signalAll() }
 
-    /** The microphone is only open while this is true. */
-    fun setTalking(talk: Boolean) = lock.withLock { wantTalk = talk; wake.signalAll() }
+    /**
+     * The microphone is only open while [talk] is true. With [skipSilence] it only sends when it
+     * hears a voice, for a microphone that stays open.
+     */
+    fun setTalking(talk: Boolean, skipSilence: Boolean = false) =
+        lock.withLock { wantTalk = talk; this.skipSilence = skipSilence; wake.signalAll() }
+
+    /** Volume and mute for one friend, on this phone only. */
+    fun setFriend(id: Int, gainDb: Int, muted: Boolean) { speaker(id).let { it.gainDb = gainDb; it.muted = muted } }
+
+    /** True while this phone is really sending voice. */
+    @Volatile var sending = false; private set
 
     var micChoice: MicChoice by route::choice
+
+    /** Tells the automatic microphone choice whether there is music to protect. */
+    var musicPlaying: Boolean by route::musicPlaying
+
+    /** Louder or quieter friends, in [VoiceGain.FRIENDS]. */
+    @Volatile var friendsGainDb = 0
 
     /** How loud friends sound right now, from 0 to 1. */
     @Volatile var friendLevel = 0f; private set
 
-    private val gain = MicGain()
-    /** Louder (above 0) or quieter for friends, in [MicGain.RANGE]. */
+    private val gain = VoiceGain(VoiceGain.MIC)
+    /** Louder (above 0) or quieter for friends, in [VoiceGain.MIC]. */
     var micGainDb: Int by gain::db
 
-    fun onVoice(frame: VoiceFrame) { if (running) speakers.getOrPut(frame.sender) { Speaker() }.buffer.push(frame) }
+    fun onVoice(frame: VoiceFrame) { if (running) speaker(frame.sender).buffer.push(frame) }
+
+    private fun speaker(id: Int) = speakers.getOrPut(id) { Speaker() }
 
     fun stats(): VoiceStats {
         val b = speakers.values.map { it.buffer }
@@ -95,6 +123,8 @@ class VoiceEngine(
             var seq = 0
             var stalls = 0
             val pcm = ShortArray(FRAME_SAMPLES)
+            val gate = VoiceGate()
+            val lead = ArrayDeque<ShortArray>()
             while (true) {
                 lock.withLock {
                     var hold = ROUTE_HOLD_NANOS
@@ -112,12 +142,15 @@ class VoiceEngine(
                 val effects = listOfNotNull(
                     if (AcousticEchoCanceler.isAvailable()) AcousticEchoCanceler.create(record.audioSessionId) else null,
                     if (NoiseSuppressor.isAvailable()) NoiseSuppressor.create(record.audioSessionId) else null,
+                    if (!metering && AutomaticGainControl.isAvailable()) AutomaticGainControl.create(record.audioSessionId) else null,
                 ).onEach { it.enabled = true }
                 try {
                     record.startRecording()
                     input = record
                     check(record.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "another app is using it" }
                     var last = false
+                    gate.reset()
+                    lead.clear()
                     do {
                         if (!fill(record, pcm)) {
                             check(++stalls <= MAX_STALLS) { "no sound arrived" }
@@ -125,12 +158,24 @@ class VoiceEngine(
                         }
                         stalls = 0
                         if (meter.onFrame(pcm)) beep.play() // Before the gain: it judges the real voice.
-                        gain.apply(pcm)
                         last = !talking()
-                        encoder.encode(pcm)?.let { send(seq++, last, it) }
+                        val open = !skipSilence || gate.isOpen(pcm)
+                        gain.apply(pcm)
+                        if (open) {
+                            while (lead.isNotEmpty()) encoder.encode(lead.removeFirst())?.let { send(seq++, false, it) }
+                            encoder.encode(pcm)?.let { send(seq++, last, it) }
+                            sending = !last
+                        } else {
+                            // One frame marked as the last, so friends know at once that the talking is over.
+                            if (sending) encoder.encode(pcm)?.let { send(seq++, true, it) }
+                            sending = false
+                            if (lead.size == VoiceGate.LEAD_FRAMES) lead.removeFirst()
+                            lead += pcm.copyOf()
+                        }
                     } while (!last && metering == meter.settings.enabled && version == route.version)
                 } finally {
                     input = null
+                    sending = false
                     meter.reset()
                     effects.forEach { it.release() }
                     record.release()
@@ -190,25 +235,31 @@ class VoiceEngine(
         val sum = IntArray(FRAME_SAMPLES)
         val one = ShortArray(FRAME_SAMPLES)
         val out = ShortArray(FRAME_SAMPLES)
-        var quietFrames = QUIET_AFTER
+        var talking = emptySet<Int>()
         try {
             track.play()
             while (running) {
                 sum.fill(0)
                 var heard = false
-                for (s in speakers.values) {
+                for ((id, s) in speakers) {
                     val ok = when (val next = s.buffer.pop()) {
                         JitterBuffer.Out.Silence -> false
                         is JitterBuffer.Out.Play -> s.decoder().decode(next.frame.opus, one)
                         is JitterBuffer.Out.Lost -> s.decoder().decode(next.next?.opus, one, fec = next.next != null)
                     }
-                    if (ok) { heard = true; for (i in sum.indices) sum[i] += one[i].toInt() }
+                    if (ok && !s.muted) {
+                        heard = true
+                        s.quiet = 0
+                        s.gain.db = friendsGainDb + s.gainDb
+                        s.gain.apply(one)
+                        for (i in sum.indices) sum[i] += one[i].toInt()
+                    } else if (s.quiet < QUIET_AFTER) s.quiet++
+                    if ((s.quiet < QUIET_AFTER) != (id in talking)) {
+                        talking = if (id in talking) talking - id else talking + id
+                        onTalking(talking)
+                    }
                 }
                 friendLevel = if (heard) voiceLevel(sum) else 0f // Before the beep joins in.
-                if (heard) {
-                    if (quietFrames >= QUIET_AFTER) onSomeoneTalking(true)
-                    quietFrames = 0
-                } else if (++quietFrames == QUIET_AFTER) onSomeoneTalking(false)
                 beep.addTo(sum)
                 for (i in out.indices) out[i] = sum[i].coerceIn(-32768, 32767).toShort()
                 val n = track.write(out, 0, out.size) // Blocks, which sets the pace of this loop.

@@ -1,0 +1,130 @@
+package app.liftbeats.music
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import app.liftbeats.design.*
+import app.liftbeats.library.clock
+import app.liftbeats.library.songCount
+import app.liftbeats.player.PlayerState
+import app.liftbeats.player.Repeat
+import kotlinx.coroutines.delay
+
+@Composable
+fun MiniPlayer(state: PlayerState, actions: MusicActions, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+    val song = state.song ?: return
+    StyledSurface(modifier.fillMaxWidth()) {
+        Row(Modifier.clickable(onClickLabel = "Open player", onClick = onOpen).padding(Space.s), verticalAlignment = Alignment.CenterVertically) {
+            SongArt(song, Modifier.size(44.dp).clip(MaterialTheme.shapes.small))
+            Column(Modifier.weight(1f).padding(horizontal = Space.m)) {
+                Text(song.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(song.artist, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            IconButton(actions::playPause) { PlayPauseIcon(state.playing) }
+            IconButton(actions::next) { Icon(LiftIcons.Next, "Next song") }
+        }
+    }
+}
+
+@Composable
+private fun PlayPauseIcon(playing: Boolean, modifier: Modifier = Modifier) =
+    Icon(if (playing) LiftIcons.Pause else LiftIcons.Play, if (playing) "Pause" else "Play", modifier)
+
+@Composable
+fun PlayerScreen(state: PlayerState, actions: MusicActions, onQueue: () -> Unit, onBack: () -> Unit, modifier: Modifier = Modifier) {
+    val song = state.song ?: return LaunchedEffect(Unit) { onBack() }
+    var position by remember { mutableLongStateOf(actions.positionMs()) }
+    var duration by remember { mutableLongStateOf(actions.durationMs()) }
+    var volume by remember { mutableFloatStateOf(actions.volume()) }
+    var dragging by remember { mutableStateOf<Float?>(null) }
+    LaunchedEffect(song.id) {
+        // Also follows the phone's volume buttons.
+        while (true) { position = actions.positionMs(); duration = actions.durationMs(); volume = actions.volume(); delay(500) }
+    }
+    Column(
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Space.screen),
+        verticalArrangement = Arrangement.spacedBy(Space.m), horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Row(Modifier.fillMaxWidth()) {
+            IconButton(onBack) { Icon(LiftIcons.Down, "Close player") }
+            Spacer(Modifier.weight(1f))
+            IconButton(onQueue) { Icon(LiftIcons.Queue, "Queue") }
+        }
+        SongArt(song, Modifier.widthIn(max = 320.dp).fillMaxWidth().aspectRatio(1f).clip(MaterialTheme.shapes.large), 900)
+        Column(Modifier.fillMaxWidth()) {
+            Text(song.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text("${song.artist}, ${song.album}", color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Column {
+            val shown = dragging?.toLong() ?: position
+            Slider(
+                shown.toFloat().coerceIn(0f, duration.toFloat().coerceAtLeast(1f)), { dragging = it },
+                Modifier.semantics { contentDescription = "Position"; stateDescription = clock(shown) },
+                enabled = duration > 0, valueRange = 0f..duration.toFloat().coerceAtLeast(1f),
+                onValueChangeFinished = { dragging?.let { position = it.toLong(); actions.seekTo(it.toLong()) }; dragging = null },
+            )
+            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+                Text(clock(shown), style = MaterialTheme.typography.bodyMedium)
+                Text(clock(duration), style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            val on = IconButtonDefaults.iconToggleButtonColors(checkedContentColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onSurfaceVariant)
+            IconToggleButton(state.shuffle, actions::setShuffle, colors = on) { Icon(LiftIcons.Shuffle, if (state.shuffle) "Shuffle is on" else "Shuffle is off") }
+            IconButton(actions::previous, Modifier.size(56.dp)) { Icon(LiftIcons.Previous, "Previous song", Modifier.size(32.dp)) }
+            FilledIconButton(actions::playPause, Modifier.size(76.dp), shape = LocalAppStyle.current.buttonShape) { PlayPauseIcon(state.playing, Modifier.size(36.dp)) }
+            IconButton(actions::next, Modifier.size(56.dp)) { Icon(LiftIcons.Next, "Next song", Modifier.size(32.dp)) }
+            IconToggleButton(state.repeat != Repeat.OFF, { actions.setRepeat(Repeat.entries[(state.repeat.ordinal + 1) % 3]) }, colors = on) {
+                Icon(
+                    if (state.repeat == Repeat.ONE) LiftIcons.RepeatOne else LiftIcons.Repeat,
+                    when (state.repeat) { Repeat.OFF -> "Repeat is off"; Repeat.ALL -> "Repeating all"; Repeat.ONE -> "Repeating this song" },
+                )
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(LiftIcons.Volume, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Slider(volume, { volume = it; actions.setVolume(it) }, Modifier.padding(start = Space.m).semantics { contentDescription = "Volume" })
+        }
+    }
+}
+
+@Composable
+fun QueueScreen(state: PlayerState, actions: MusicActions, onBack: () -> Unit, modifier: Modifier = Modifier) {
+    if (state.queue.isEmpty()) return LaunchedEffect(Unit) { onBack() }
+    val list = rememberLazyListState(state.index)
+    LazyColumn(modifier.fillMaxSize(), list, PaddingValues(Space.screen)) {
+        item {
+            IconButton(onBack) { Icon(LiftIcons.Back, "Back") }
+            ScreenTitle("Queue")
+            Text(songCount(state.queue.size), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        itemsIndexed(state.queue) { i, song ->
+            MediaRow(song.title, if (i == state.index) "Now playing" else song.artist, { actions.playAt(i) }, art = { SongArt(song, it) }) {
+                if (i == state.index) StatusDot(MaterialTheme.colorScheme.primary)
+                Menu(
+                    "Options for ${song.title}",
+                    listOfNotNull(
+                        ("Move up" to { actions.moveInQueue(i, -1) }).takeIf { i > 0 },
+                        ("Move down" to { actions.moveInQueue(i, 1) }).takeIf { i < state.queue.lastIndex },
+                        "Remove from queue" to { actions.removeFromQueue(i) },
+                    ),
+                )
+            }
+        }
+    }
+}
