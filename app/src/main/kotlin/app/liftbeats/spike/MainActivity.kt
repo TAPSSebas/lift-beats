@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
-import android.graphics.Bitmap
 import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
@@ -16,45 +15,41 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import app.liftbeats.connect.ConnectActions
+import app.liftbeats.connect.ConnectState
+import app.liftbeats.design.LiftTheme
+import app.liftbeats.design.Palette
+import app.liftbeats.design.ThemeMode
+import app.liftbeats.design.isDark
 import app.liftbeats.link.Invite
-import app.liftbeats.link.MemberState
+import app.liftbeats.music.Library
+import app.liftbeats.music.MusicActions
+import app.liftbeats.music.NowPlaying
+import app.liftbeats.music.Song
+import app.liftbeats.settings.SettingsActions
+import app.liftbeats.settings.SettingsState
+import app.liftbeats.voice.DuckSettings
 import app.liftbeats.voice.LoudnessSettings
 import app.liftbeats.voice.MicChoice
-import com.google.zxing.BarcodeFormat
-import com.journeyapps.barcodescanner.BarcodeEncoder
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
-import kotlin.math.roundToInt
 
-/** Bare test screen. The real interface is Phase 2. */
+/** Connects the screens to Android: permissions, pickers, links and the background service. */
 class MainActivity : ComponentActivity() {
     private var service by mutableStateOf<SpikeService?>(null)
     private var notice by mutableStateOf<String?>(null)
     private lateinit var store: Store
     private var afterPermission: (() -> Unit)? = null
     private var linked by mutableStateOf<Invite?>(null)
+    private var theme by mutableStateOf(ThemeMode.DARK)
+    private var palette by mutableStateOf(Palette.MONO)
+    private var name by mutableStateOf("")
+    private var prefer5Ghz by mutableStateOf(false)
 
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName, binder: IBinder) {
@@ -85,18 +80,18 @@ class MainActivity : ComponentActivity() {
         if (uri == null) return@registerForActivityResult
         val title = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
             ?.use { if (it.moveToFirst()) it.getString(0) else null } ?: "Selected song"
-        withService { it.playMusic(uri, title) }
+        withService(needsMic = false) { it.playMusic(uri, title) }
     }
 
     private fun missing() = required.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
 
     /** Runs [block] with permissions granted and the service in the foreground, so it survives screen-off. */
-    private fun withService(block: (SpikeService) -> Unit) {
+    private fun withService(needsMic: Boolean = true, block: (SpikeService) -> Unit) {
         notice = null
         val go: () -> Unit = {
             service?.let { SpikeService.start(this); block(it) } ?: run { notice = "Still starting. Try again." }
         }
-        if (missing().isEmpty()) go() else {
+        if (!needsMic || missing().isEmpty()) go() else {
             afterPermission = go
             permissions.launch(
                 (required + if (Build.VERSION.SDK_INT >= 33) listOf(Manifest.permission.POST_NOTIFICATIONS)
@@ -126,17 +121,36 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Every preset is dark, so the system icons must always be light.
-        val bars = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
-        enableEdgeToEdge(bars, bars)
+        enableEdgeToEdge()
         store = Store(this)
+        theme = store.theme
+        palette = store.palette
+        name = store.name
+        prefer5Ghz = store.prefer5Ghz
         if (savedInstanceState == null) openLink(intent) // Not again after a rotation.
         bindService(Intent(this, SpikeService::class.java), connection, Context.BIND_AUTO_CREATE)
         setContent {
-            var palette by remember { mutableStateOf(store.palette) }
-            MaterialTheme(palette.scheme) {
-                Surface(Modifier.fillMaxSize()) {
-                    service?.let { s -> Screen(s, palette) { palette = it; store.palette = it } }
+            val dark = isDark(theme)
+            LaunchedEffect(dark) {
+                val clear = android.graphics.Color.TRANSPARENT
+                val bars = if (dark) SystemBarStyle.dark(clear) else SystemBarStyle.light(clear, clear)
+                enableEdgeToEdge(bars, bars)
+            }
+            LiftTheme(theme, palette) {
+                service?.let { s ->
+                    val ui by s.ui.collectAsState()
+                    LiftApp(
+                        library = Library.SAMPLE,
+                        now = ui.musicTitle?.let { NowPlaying(it, ui.musicPlaying, ui.musicRepeat) },
+                        connect = connectState(ui), settings = settingsState(ui),
+                        music = musicActions, room = roomActions, options = settingsActions,
+                        notice = notice ?: ui.problem, onNoticeSeen = { notice = null; s.clearProblem() },
+                        linkOpened = linked != null, onLinkAnswer = { yes ->
+                            val invite = linked
+                            linked = null
+                            if (yes && invite != null) join(invite)
+                        },
+                    )
                 }
             }
         }
@@ -144,184 +158,59 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() { unbindService(connection); super.onDestroy() }
 
-    @Composable
-    private fun Screen(s: SpikeService, palette: Palette, onPalette: (Palette) -> Unit) {
-        val ui by s.ui.collectAsState()
-        linked?.let { invite ->
-            // Always ask: anyone can send a link, and joining lets the others hear you once you talk.
-            AlertDialog(
-                onDismissRequest = { linked = null },
-                title = { Text("Join this room?") },
-                text = {
-                    Text(
-                        if (ui.active) "Leave your current room first, then open the link again."
-                        else "Only join if you know who sent the link. You need to be near each other.",
-                    )
-                },
-                confirmButton = {
-                    TextButton({ linked = null; if (!ui.active) join(invite) }) { Text(if (ui.active) "OK" else "Join") }
-                },
-                dismissButton = { if (!ui.active) TextButton({ linked = null }) { Text("Cancel") } },
-            )
-        }
-        Column(
-            Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Text("Lift Beats link test", style = MaterialTheme.typography.headlineSmall)
-            Text(ui.status, style = MaterialTheme.typography.titleMedium)
-            notice?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            if (ui.active) Active(s, ui) else Idle(s)
-            HorizontalDivider()
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                val earbuds = ui.mic == MicChoice.EARBUDS
-                Switch(earbuds, { s.setMic(if (it) MicChoice.EARBUDS else MicChoice.PHONE) })
-                Spacer(Modifier.width(12.dp))
-                Column {
-                    Text("Use earbuds' microphone")
-                    Text(
-                        if (earbuds) "Music drops to call quality on most Bluetooth earbuds while you talk"
-                        else "Using the phone's microphone; music stays full quality",
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-            }
-            HorizontalDivider()
-            Loudness(s, ui)
-            HorizontalDivider()
-            Colors(palette, onPalette)
-            HorizontalDivider()
-            Text(ui.musicTitle ?: "No song chosen")
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedButton({ pick.launch(arrayOf("audio/*", "application/ogg")) }) { Text("Choose song") }
-                if (ui.musicTitle != null) {
-                    Button({ withService { it.toggleMusic() } }) { Text(if (ui.musicPlaying) "Pause" else "Play") }
-                }
-            }
-            HorizontalDivider()
-            if (ui.log.isNotEmpty()) {
-                OutlinedButton({
-                    val text = Intent(Intent.ACTION_SEND).setType("text/plain")
-                        .putExtra(Intent.EXTRA_TEXT, "Lift Beats ${BuildConfig.VERSION_NAME}: ${ui.status}\n" + ui.log.joinToString("\n"))
-                    startActivity(Intent.createChooser(text, "Share messages"))
-                }) { Text("Share these messages") }
-            }
-            ui.log.asReversed().forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
-        }
+    private fun connectState(ui: UiState) = ConnectState(
+        name = name, status = ui.status, active = ui.active, canRejoin = !ui.active && store.lastHost != null,
+        inviteCode = ui.inviteCode, members = ui.members, onCall = ui.onCall, openMic = ui.openMic, holding = ui.holding,
+        friendTalking = ui.friendTalking, elapsedSec = ui.elapsedSec, drops = ui.drops,
+        lostPercent = ui.stats?.let { val total = it.framesPlayed + it.framesLost; if (total == 0L) null else it.framesLost * 100.0 / total },
+        microphone = SpikeService.micName(ui.stats?.micType), output = SpikeService.outputName(ui.stats?.outputType),
+    )
+
+    private fun settingsState(ui: UiState) = SettingsState(
+        theme = theme, palette = palette, mic = ui.mic, micGainDb = ui.micGainDb, loudness = ui.loudness, duck = ui.duck, talkingDb = ui.talkingDb,
+        inRoom = ui.active, prefer5Ghz = prefer5Ghz, version = BuildConfig.VERSION_NAME, messages = ui.log,
+    )
+
+    private val musicActions = object : MusicActions {
+        override fun openFile() { notice = null; pick.launch(arrayOf("audio/*", "application/ogg")) }
+        override fun playPause() = withService(needsMic = false) { it.toggleMusic() }
+        override fun seekTo(ms: Long) { service?.seekMusic(ms) }
+        override fun setRepeat(on: Boolean) { service?.setRepeat(on) }
+        override fun positionMs() = service?.musicPositionMs ?: 0
+        override fun durationMs() = service?.musicDurationMs ?: 0
+        override fun play(song: Song) { notice = "Sample songs cannot play. Use Open a music file instead." }
     }
 
-    @Composable
-    private fun Idle(s: SpikeService) {
-        var name by remember { mutableStateOf(store.name) }
-        OutlinedTextField(name, { name = it.take(30); store.name = name }, label = { Text("Your name") }, singleLine = true)
-        Button({ withService { it.host() } }, Modifier.fillMaxWidth()) { Text("Create network") }
-        Button({
+    private val roomActions = object : ConnectActions {
+        override fun rename(name: String) { this@MainActivity.name = name; store.name = name }
+        override fun host() = withService { it.host() }
+        override fun scan() {
             notice = null
             scan.launch(
                 ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setBeepEnabled(false)
                     .setOrientationLocked(false).setPrompt("Scan the code on your friend's phone"),
             )
-        }, Modifier.fillMaxWidth()) { Text("Join by scanning") }
-        var five by remember { mutableStateOf(store.prefer5Ghz) }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Switch(five, { five = it; store.prefer5Ghz = it })
-            Spacer(Modifier.width(12.dp))
-            Column {
-                Text("Create on 5 GHz")
-                Text("Less Bluetooth interference, but some phones cannot join", style = MaterialTheme.typography.bodySmall)
-            }
         }
-        val last = remember(s) { store.lastHost }
-        if (last != null) OutlinedButton({ join(last) }, Modifier.fillMaxWidth()) { Text("Rejoin last host") }
+        override fun rejoin() { store.lastHost?.let(::join) }
+        override fun shareInvite() { service?.ui?.value?.inviteCode?.let(Invite::decode)?.let { this@MainActivity.shareInvite(it) } }
+        override fun leave() { service?.leave() }
+        override fun hold(on: Boolean) { service?.setHolding(on) }
+        override fun openMic(on: Boolean) { service?.setOpenMic(on) }
     }
 
-    @Composable
-    private fun Active(s: SpikeService, ui: UiState) {
-        ui.inviteCode?.let { code ->
-            val qr: Bitmap = remember(code) { BarcodeEncoder().encodeBitmap(code, BarcodeFormat.QR_CODE, 1000, 1000) }
-            Image(
-                qr.asImageBitmap(), "Join code. Only show it to friends.",
-                Modifier.widthIn(max = 360.dp).fillMaxWidth().aspectRatio(1f).background(Color.White),
-            )
-            Button({ Invite.decode(code)?.let(::shareInvite) }, Modifier.fillMaxWidth()) { Text("Send invite link") }
-            Text("Anyone with the link can join while they are nearby.", style = MaterialTheme.typography.bodySmall)
-        }
-        ui.members.forEach {
-            val detail = if (it.state == MemberState.RECONNECTING) "reconnecting" else it.rttMs?.let { ms -> "$ms ms round trip" } ?: ""
-            Text("${it.name}  $detail")
-        }
-        val live = !ui.onCall && (ui.holding || ui.openMic)
-        Box(
-            Modifier.fillMaxWidth().height(110.dp).clip(RoundedCornerShape(28.dp))
-                .background(if (live) Palette.ALERT else MaterialTheme.colorScheme.surfaceVariant)
-                .pointerInput(s) {
-                    awaitEachGesture {
-                        awaitFirstDown()
-                        s.setHolding(true)
-                        try { waitForUpOrCancellation() } finally { s.setHolding(false) }
-                    }
-                },
-            Alignment.Center,
-        ) { Text(if (ui.onCall) "Paused during call" else if (live) "Microphone live" else "Hold to talk", color = if (live) Color.Black else Color.White) }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Switch(ui.openMic, { s.setOpenMic(it) })
-            Spacer(Modifier.width(12.dp))
-            Text("Open microphone (use headphones)")
-        }
-        ui.stats?.let {
-            val total = it.framesPlayed + it.framesLost
-            val loss = if (total == 0L) "no voice yet" else "%.1f%% lost".format(it.framesLost * 100.0 / total)
-            Text("Voice: $loss, ${it.bufferMs} ms buffered${if (ui.friendTalking) ", friend talking" else ""}")
-            Text("Microphone: ${SpikeService.micName(it.micType)}")
-            Text("Output: ${SpikeService.outputName(it.outputType)}")
-        }
-        Text("Time ${ui.elapsedSec / 60}:${"%02d".format(ui.elapsedSec % 60)}, drops ${ui.drops}")
-        OutlinedButton({ s.leave() }, Modifier.fillMaxWidth()) { Text("Leave") }
-    }
-
-    @Composable
-    private fun Colors(current: Palette, onPick: (Palette) -> Unit) {
-        Text("Colors")
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Palette.entries.forEach { p ->
-                Column(
-                    Modifier.clip(RoundedCornerShape(16.dp))
-                        .selectable(selected = p == current, role = Role.RadioButton) { onPick(p) }.padding(6.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    val ring = if (p == current) MaterialTheme.colorScheme.onSurface else Color.Transparent
-                    Box(Modifier.size(48.dp).border(3.dp, ring, CircleShape).padding(6.dp).background(p.accent, CircleShape))
-                    Text(p.label, style = MaterialTheme.typography.bodySmall)
-                }
-            }
+    private val settingsActions = object : SettingsActions {
+        override fun setTheme(mode: ThemeMode) { theme = mode; store.theme = mode }
+        override fun setPalette(palette: Palette) { this@MainActivity.palette = palette; store.palette = palette }
+        override fun setMic(choice: MicChoice) { service?.setMic(choice) }
+        override fun setMicGain(db: Int) { service?.setMicGain(db) }
+        override fun setLoudness(settings: LoudnessSettings) { service?.setLoudness(settings) }
+        override fun setDuck(settings: DuckSettings) { service?.setDuck(settings) }
+        override fun setPrefer5Ghz(on: Boolean) { prefer5Ghz = on; store.prefer5Ghz = on }
+        override fun shareMessages() {
+            val ui = service?.ui?.value ?: return
+            val text = Intent(Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(Intent.EXTRA_TEXT, "Lift Beats ${BuildConfig.VERSION_NAME}: ${ui.status}\n" + ui.log.joinToString("\n"))
+            startActivity(Intent.createChooser(text, "Share messages"))
         }
     }
-
-    @Composable
-    private fun Loudness(s: SpikeService, ui: UiState) {
-        val l = ui.loudness
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Switch(l.enabled, { s.setLoudness(l.copy(enabled = it)) })
-            Spacer(Modifier.width(12.dp))
-            Text("Beep when I talk too loud")
-        }
-        if (!l.enabled) return
-        val db = ui.talkingDb
-        val tooLoud = db != null && db >= l.limitDb
-        val color = if (tooLoud) Palette.ALERT else MaterialTheme.colorScheme.primary
-        Text(if (db == null) "Talk to see your level" else "About $db dB", color = color, style = MaterialTheme.typography.titleLarge)
-        LinearProgressIndicator({ (((db ?: 30) - 30) / 80f).coerceIn(0f, 1f) }, Modifier.fillMaxWidth(), color = color)
-        Text("Beep at ${l.limitDb} dB")
-        Slider(
-            l.limitDb.toFloat(), { s.setLoudness(l.copy(limitDb = it.roundToInt())) },
-            valueRange = LoudnessSettings.LIMITS.toRange(),
-        )
-        Text("Calibration ${"%+d".format(l.calibrationDb)} dB (match a real sound meter)", style = MaterialTheme.typography.bodySmall)
-        Slider(
-            l.calibrationDb.toFloat(), { s.setLoudness(l.copy(calibrationDb = it.roundToInt())) },
-            valueRange = LoudnessSettings.CALIBRATION.toRange(),
-        )
-    }
-
-    private fun IntRange.toRange() = first.toFloat()..last.toFloat()
 }

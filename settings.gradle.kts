@@ -6,4 +6,5 @@ dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
 rootProject.name = "LiftBeats"
-include(":app", ":voice", ":link:session")
+include(":app", ":voice", ":link:session", ":core:design")
+include(":feature:music", ":feature:connect", ":feature:settings")

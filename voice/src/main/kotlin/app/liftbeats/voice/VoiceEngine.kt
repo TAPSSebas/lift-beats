@@ -63,6 +63,10 @@ class VoiceEngine(
 
     var micChoice: MicChoice by route::choice
 
+    private val gain = MicGain()
+    /** Louder (above 0) or quieter for friends, in [MicGain.RANGE]. */
+    var micGainDb: Int by gain::db
+
     fun onVoice(frame: VoiceFrame) { if (running) speakers.getOrPut(frame.sender) { Speaker() }.buffer.push(frame) }
 
     fun stats(): VoiceStats {
@@ -117,7 +121,8 @@ class VoiceEngine(
                             break // Reopen it.
                         }
                         stalls = 0
-                        if (meter.onFrame(pcm)) beep.play()
+                        if (meter.onFrame(pcm)) beep.play() // Before the gain: it judges the real voice.
+                        gain.apply(pcm)
                         last = !talking()
                         encoder.encode(pcm)?.let { send(seq++, last, it) }
                     } while (!last && metering == meter.settings.enabled && version == route.version)

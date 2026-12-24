@@ -3,9 +3,12 @@ package app.liftbeats.spike
 import android.content.Context
 import android.os.Build
 import androidx.core.content.edit
+import app.liftbeats.design.Palette
+import app.liftbeats.design.ThemeMode
 import app.liftbeats.link.GuestSession
 import app.liftbeats.link.HostIdentity
 import app.liftbeats.link.Invite
+import app.liftbeats.voice.DuckSettings
 import app.liftbeats.voice.LoudnessSettings
 import app.liftbeats.voice.MicChoice
 import java.util.Base64
@@ -26,6 +29,14 @@ class Store(context: Context) {
         get() = Palette.named(prefs.getString("palette", null))
         set(v) = prefs.edit { putString("palette", v.name) }
 
+    var theme: ThemeMode
+        get() = ThemeMode.named(prefs.getString("theme", null))
+        set(v) = prefs.edit { putString("theme", v.name) }
+
+    var duck: DuckSettings
+        get() = DuckSettings().let { DuckSettings(prefs.getBoolean("duck_on", it.enabled), prefs.getInt("duck_db", it.reductionDb)) }
+        set(v) = prefs.edit { putBoolean("duck_on", v.enabled); putInt("duck_db", v.reductionDb) }
+
     var prefer5Ghz: Boolean
         get() = prefs.getBoolean("prefer_5ghz", false)
         set(v) = prefs.edit { putBoolean("prefer_5ghz", v) }
@@ -33,6 +44,10 @@ class Store(context: Context) {
     var mic: MicChoice
         get() = if (prefs.getBoolean("phone_mic", false)) MicChoice.PHONE else MicChoice.EARBUDS
         set(v) = prefs.edit { putBoolean("phone_mic", v == MicChoice.PHONE) }
+
+    var micGainDb: Int
+        get() = prefs.getInt("mic_gain_db", 0)
+        set(v) = prefs.edit { putInt("mic_gain_db", v) }
 
     var loudness: LoudnessSettings
         get() {

@@ -5,8 +5,10 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
@@ -32,6 +34,7 @@ import app.liftbeats.link.SessionListener
 import app.liftbeats.link.SessionState
 import app.liftbeats.link.VoiceFrame
 import app.liftbeats.link.hostSocket
+import app.liftbeats.voice.DuckSettings
 import app.liftbeats.voice.LoudnessMeter
 import app.liftbeats.voice.LoudnessSettings
 import app.liftbeats.voice.MicChoice
@@ -75,6 +78,11 @@ data class UiState(
     val talkingDb: Int? = null,
     val musicTitle: String? = null,
     val musicPlaying: Boolean = false,
+    val musicRepeat: Boolean = true,
+    val duck: DuckSettings = DuckSettings(),
+    val micGainDb: Int = 0,
+    /** A playback problem the user has not seen yet. */
+    val problem: String? = null,
     val log: List<String> = emptyList(),
 )
 
@@ -116,6 +124,7 @@ class SpikeService : Service() {
         store = Store(this)
         setLoudness(store.loudness)
         setMic(store.mic)
+        _ui.update { it.copy(duck = store.duck, micGainDb = store.micGainDb) }
         audio = getSystemService(AudioManager::class.java)
         audio.addOnModeChangedListener(mainExecutor, modeListener)
         wake = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "liftbeats:session")
@@ -131,7 +140,12 @@ class SpikeService : Service() {
         player.repeatMode = Player.REPEAT_MODE_ONE
         player.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) { _ui.update { it.copy(musicPlaying = isPlaying) } }
-            override fun onPlayerError(error: PlaybackException) { log("Cannot play this file: ${error.errorCodeName}") }
+            override fun onPlayerError(error: PlaybackException) {
+                log("Cannot play this file: ${error.errorCodeName}")
+                _ui.update { it.copy(problem = "This file cannot be played. It may be damaged or in a format this phone does not support.") }
+                stopMusic()
+            }
+            override fun onPlaybackStateChanged(state: Int) { if (state == Player.STATE_ENDED) { player.seekTo(0); stopMusic() } }
         })
     }
 
@@ -139,12 +153,15 @@ class SpikeService : Service() {
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel(CHANNEL, "Active session", NotificationManager.IMPORTANCE_LOW))
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        // Music alone must work without the microphone permission.
+        val inRoom = _ui.value.active && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         startForeground(
             1,
             Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle("Lift Beats is active").setContentText("Tap to talk or leave").setContentIntent(open)
+                .setContentTitle("Lift Beats is active").setContentText(if (inRoom) "Tap to talk or leave" else "Music is playing").setContentIntent(open)
                 .setOngoing(true).build(),
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or
+            if (!inRoom) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+            else ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
         )
         stopIfIdle() // The action that started us may already be over, such as pausing the music.
@@ -237,7 +254,12 @@ class SpikeService : Service() {
 
     private fun begin(block: suspend (WifiDirectLink) -> Unit) {
         if (job?.isActive == true) return
-        _ui.update { UiState(active = true, loudness = it.loudness, mic = it.mic, musicTitle = it.musicTitle, musicPlaying = it.musicPlaying, onCall = it.onCall) }
+        _ui.update {
+            it.copy(
+                active = true, stats = null, elapsedSec = 0, drops = 0, friendTalking = false, log = emptyList(),
+                inviteCode = null, members = emptyList(), openMic = false, holding = false,
+            )
+        }
         job = scope.launch {
             var ended = "Not connected"
             val ticker = launch { reportLoop() }
@@ -257,7 +279,7 @@ class SpikeService : Service() {
                     // Music must follow the earbuds onto the call-style link, or it could jump to the loudspeaker.
                     onRoute = { device -> scope.launch { routeMusic(device) } },
                     meter = meter,
-                ).also { it.micChoice = store.mic; it.start() }
+                ).also { it.micChoice = store.mic; it.micGainDb = store.micGainDb; it.start() }
                 block(l)
             } catch (e: LinkException) {
                 ended = e.message!!
@@ -293,7 +315,7 @@ class SpikeService : Service() {
             scope.launch {
                 when (state) {
                     SessionState.CONNECTING -> status("Contacting host…")
-                    SessionState.CONNECTED -> status(if (_ui.value.inviteCode != null) "Network open: send the link or show the code" else "Connected")
+                    SessionState.CONNECTED -> status(if (_ui.value.inviteCode != null) "Room open" else "Connected")
                     SessionState.RECONNECTING -> { _ui.update { it.copy(drops = it.drops + 1) }; status("Reconnecting…") }
                     SessionState.CLOSED -> Unit
                 }
@@ -315,6 +337,12 @@ class SpikeService : Service() {
         _ui.update { it.copy(mic = choice) }
     }
 
+    fun setMicGain(db: Int) {
+        store.micGainDb = db
+        engine?.micGainDb = db
+        _ui.update { it.copy(micGainDb = db) }
+    }
+
     fun setLoudness(s: LoudnessSettings) {
         meter.settings = s
         store.loudness = s
@@ -324,9 +352,17 @@ class SpikeService : Service() {
     private fun applyTalk() { with(_ui.value) { engine?.setTalking(active && !onCall && (openMic || holding)) } }
 
     private fun setFriendTalking(talking: Boolean) {
-        player.volume = if (talking) DUCKED else 1f
         _ui.update { it.copy(friendTalking = talking) }
+        applyDuck()
     }
+
+    fun setDuck(d: DuckSettings) {
+        store.duck = d
+        _ui.update { it.copy(duck = d) }
+        applyDuck() // Heard at once, even if a friend is talking right now.
+    }
+
+    private fun applyDuck() { with(_ui.value) { player.volume = if (friendTalking) duck.volume else 1f } }
 
     // --- Music ---
 
@@ -341,9 +377,25 @@ class SpikeService : Service() {
     private fun routeMusic(device: AudioDeviceInfo?) = player.setPreferredAudioDevice(device)
 
     fun toggleMusic() {
-        if (player.isPlaying) player.pause() else player.play()
+        if (player.isPlaying) player.pause() else {
+            if (player.playbackState == Player.STATE_IDLE) player.prepare() // After a file that failed.
+            player.play()
+        }
         stopIfIdle()
     }
+
+    private fun stopMusic() { player.pause(); stopIfIdle() }
+
+    fun seekMusic(ms: Long) = player.seekTo(ms)
+    val musicPositionMs get() = player.currentPosition
+    val musicDurationMs get() = player.duration.coerceAtLeast(0) // Unknown is negative.
+
+    fun setRepeat(on: Boolean) {
+        player.repeatMode = if (on) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+        _ui.update { it.copy(musicRepeat = on) }
+    }
+
+    fun clearProblem() { _ui.update { it.copy(problem = null) } }
 
     private fun stopIfIdle() {
         if (_ui.value.active || player.playWhenReady) return
@@ -404,7 +456,6 @@ class SpikeService : Service() {
     companion object {
         private val CLOCK = DateTimeFormatter.ofPattern("HH:mm:ss")
         private const val CHANNEL = "session"
-        private const val DUCKED = 0.35f
 
         fun start(context: Context) { context.startForegroundService(Intent(context, SpikeService::class.java)) }
 

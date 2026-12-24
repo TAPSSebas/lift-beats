@@ -1,0 +1,104 @@
+package app.liftbeats.design
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+
+@Composable
+fun ScreenTitle(text: String, modifier: Modifier = Modifier, trailing: @Composable RowScope.() -> Unit = {}) {
+    Row(modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        DotText(text)
+        Spacer(Modifier.weight(1f))
+        trailing()
+    }
+}
+
+@Composable
+fun SectionTitle(text: String, modifier: Modifier = Modifier) = Text(
+    text, modifier.padding(top = Space.s).semantics { heading() },
+    style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+)
+
+/** A rounded surface that groups related controls. */
+@Composable
+fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) = Surface(
+    modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceVariant,
+    contentColor = MaterialTheme.colorScheme.onSurface,
+) { Column(Modifier.padding(Space.m), verticalArrangement = Arrangement.spacedBy(Space.s), content = content) }
+
+@Composable
+fun SwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, detail: String? = null) = Row(
+    modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(checked, role = Role.Switch, onValueChange = onChange),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    Column(Modifier.weight(1f)) {
+        Text(title, style = MaterialTheme.typography.bodyLarge)
+        if (detail != null) Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    Spacer(Modifier.width(Space.m))
+    Switch(checked, null, colors = SwitchDefaults.colors(uncheckedTrackColor = MaterialTheme.colorScheme.background))
+}
+
+@Composable
+fun InfoRow(title: String, value: String, modifier: Modifier = Modifier) = Row(modifier.fillMaxWidth().padding(vertical = Space.xs)) {
+    Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(value, style = MaterialTheme.typography.bodyMedium)
+}
+
+@Composable
+fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null, enabled: Boolean = true) =
+    Button(onClick, modifier.heightIn(min = 52.dp), enabled = enabled) { ButtonContent(text, icon) }
+
+@Composable
+fun QuietButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null) =
+    OutlinedButton(onClick, modifier.heightIn(min = 48.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)) {
+        ButtonContent(text, icon)
+    }
+
+@Composable
+private fun ButtonContent(text: String, icon: ImageVector?) {
+    if (icon != null) { Icon(icon, null, Modifier.size(20.dp)); Spacer(Modifier.width(Space.s)) }
+    Text(text, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+}
+
+/** A list row with optional art, two lines of text and a trailing slot. */
+@Composable
+fun MediaRow(
+    title: String, detail: String, onClick: () -> Unit, modifier: Modifier = Modifier, art: String? = null,
+    icon: ImageVector? = null, trailing: @Composable () -> Unit = {},
+) = Row(
+    modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable(onClick = onClick).padding(vertical = Space.s),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    if (art != null) DotArt(art, Modifier.size(52.dp).clip(MaterialTheme.shapes.small))
+    if (icon != null) Box(Modifier.size(52.dp).background(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.shapes.small), Alignment.Center) {
+        Icon(icon, null)
+    }
+    Column(Modifier.weight(1f).padding(horizontal = if (art == null && icon == null) 0.dp else Space.m)) {
+        Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+    trailing()
+}
+
+@Composable
+fun StatusDot(color: Color, modifier: Modifier = Modifier) {
+    val shown by animateColorAsState(color, label = "status")
+    Box(modifier.size(10.dp).background(shown, CircleShape))
+}

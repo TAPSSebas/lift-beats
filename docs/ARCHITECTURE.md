@@ -1,6 +1,6 @@
 # Lift Beats: Phase 1 architecture proposal
 
-Status: **approved** (24 December 2026). Step 1.5, the connection and voice test app, is built and awaiting tests on the two phones. See [PHONE_TEST.md](PHONE_TEST.md).
+Status: **approved** (24 December 2026). Step 1.5, the connection and voice test app, connects the two phones; its 15-minute test is still open. See [PHONE_TEST.md](PHONE_TEST.md). Step 2, the interface, is built.
 
 Items marked **[test]** come from engineering judgement, not documentation. They must be proven on the real phones.
 
@@ -151,6 +151,18 @@ link:session        handshake, members, heartbeat, reconnect, relay
 voice               capture, codec, jitter buffer, mixing
 feature:music / feature:connect / feature:settings
 ```
+
+Built so far: `app`, `core:design`, `link:session`, `voice` and the three `feature` modules. The rest are planned; until then `app` holds the Wi-Fi link and the player.
+
+### Interface (step 2)
+
+- Three sections: Music, Connect and Settings. The mini-player shows on all of them, and an open room shows on the others, so a live microphone is never hidden.
+- Screens receive plain state and an actions interface. They know nothing about Android services, which keeps them easy to replace and test.
+- Dark, light and system themes, each with five presets. A test checks that all text reaches a contrast of 4.5 to 1.
+- The Music section shows clearly marked sample songs until step 3. They cannot play; a real file can be opened instead.
+- Playing music needs no microphone permission. It is only asked for when creating or joining a room.
+- Lowering music while a friend talks is optional, from 3 to 30 dB (10 by default).
+- Microphone volume runs from -20 to +20 dB. It is applied after the loudness meter, so the beep still judges the real voice, and boosts back off on loud peaks instead of clipping.
 
 `voice` knows only `Transport`, never Wi-Fi or Bluetooth. That lets us test it with a simulated lossy link.
 

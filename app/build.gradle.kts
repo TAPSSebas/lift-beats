@@ -9,8 +9,8 @@ android {
         applicationId = "app.liftbeats.spike"
         minSdk = 31
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.3-link-test"
+        versionCode = 4
+        versionName = "0.4-ui-test"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += listOf("arm64-v8a") }
     }
@@ -20,6 +20,10 @@ android {
 }
 dependencies {
     implementation(project(":voice"))
+    implementation(project(":feature:music"))
+    implementation(project(":feature:connect"))
+    implementation(project(":feature:settings"))
+    implementation(libs.navigation.compose)
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.material3)
     implementation(libs.activity.compose)
@@ -28,4 +32,6 @@ dependencies {
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.junit)
     androidTestImplementation(libs.androidx.test.rules)
+    androidTestImplementation(platform(libs.compose.bom))
+    androidTestImplementation(libs.compose.ui.test)
 }
