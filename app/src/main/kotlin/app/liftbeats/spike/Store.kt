@@ -53,7 +53,8 @@ class Store(context: Context) {
         get() {
             val invite = prefs.getString("my_invite", null)?.let(Invite::decode)
             val key = bytes("my_key")
-            if (invite != null && key != null) return HostIdentity(invite, key)
+            // Version 0.2 and older saved invites that are too long for a link; those are replaced.
+            if (invite != null && key != null && invite.encode().startsWith("LB3")) return HostIdentity(invite, key)
             return HostIdentity.create().also {
                 prefs.edit { putString("my_invite", it.invite.encode()) }
                 save("my_key", it.privateKey)

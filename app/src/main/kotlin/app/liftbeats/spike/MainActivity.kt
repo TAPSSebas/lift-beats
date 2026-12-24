@@ -54,6 +54,7 @@ class MainActivity : ComponentActivity() {
     private var notice by mutableStateOf<String?>(null)
     private lateinit var store: Store
     private var afterPermission: (() -> Unit)? = null
+    private var linked by mutableStateOf<Invite?>(null)
 
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName, binder: IBinder) {
@@ -106,12 +107,30 @@ class MainActivity : ComponentActivity() {
 
     private fun join(invite: Invite) = withService { it.join(invite) }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openLink(intent)
+    }
+
+    private fun openLink(intent: Intent) {
+        if (intent.action != Intent.ACTION_VIEW) return
+        val invite = InviteLink.parse(intent.data)
+        if (invite == null) notice = "That invite link is incomplete or damaged. Ask your friend to send it again." else linked = invite
+    }
+
+    private fun shareInvite(invite: Invite) {
+        val text = "Join my Lift Beats room: ${InviteLink.of(invite)}"
+        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+        startActivity(Intent.createChooser(send, "Send invite"))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Every preset is dark, so the system icons must always be light.
         val bars = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         enableEdgeToEdge(bars, bars)
         store = Store(this)
+        if (savedInstanceState == null) openLink(intent) // Not again after a rotation.
         bindService(Intent(this, SpikeService::class.java), connection, Context.BIND_AUTO_CREATE)
         setContent {
             var palette by remember { mutableStateOf(store.palette) }
@@ -128,6 +147,23 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun Screen(s: SpikeService, palette: Palette, onPalette: (Palette) -> Unit) {
         val ui by s.ui.collectAsState()
+        linked?.let { invite ->
+            // Always ask: anyone can send a link, and joining lets the others hear you once you talk.
+            AlertDialog(
+                onDismissRequest = { linked = null },
+                title = { Text("Join this room?") },
+                text = {
+                    Text(
+                        if (ui.active) "Leave your current room first, then open the link again."
+                        else "Only join if you know who sent the link. You need to be near each other.",
+                    )
+                },
+                confirmButton = {
+                    TextButton({ linked = null; if (!ui.active) join(invite) }) { Text(if (ui.active) "OK" else "Join") }
+                },
+                dismissButton = { if (!ui.active) TextButton({ linked = null }) { Text("Cancel") } },
+            )
+        }
         Column(
             Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -202,8 +238,13 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun Active(s: SpikeService, ui: UiState) {
         ui.inviteCode?.let { code ->
-            val qr: Bitmap = remember(code) { BarcodeEncoder().encodeBitmap(code, BarcodeFormat.QR_CODE, 700, 700) }
-            Image(qr.asImageBitmap(), "Join code. Only show it to friends.", Modifier.size(240.dp).align())
+            val qr: Bitmap = remember(code) { BarcodeEncoder().encodeBitmap(code, BarcodeFormat.QR_CODE, 1000, 1000) }
+            Image(
+                qr.asImageBitmap(), "Join code. Only show it to friends.",
+                Modifier.widthIn(max = 360.dp).fillMaxWidth().aspectRatio(1f).background(Color.White),
+            )
+            Button({ Invite.decode(code)?.let(::shareInvite) }, Modifier.fillMaxWidth()) { Text("Send invite link") }
+            Text("Anyone with the link can join while they are nearby.", style = MaterialTheme.typography.bodySmall)
         }
         ui.members.forEach {
             val detail = if (it.state == MemberState.RECONNECTING) "reconnecting" else it.rttMs?.let { ms -> "$ms ms round trip" } ?: ""
@@ -283,6 +324,4 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun IntRange.toRange() = first.toFloat()..last.toFloat()
-
-    private fun Modifier.align() = this.background(Color.White).padding(6.dp)
 }

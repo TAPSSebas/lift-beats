@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<meta property="og:title" content="Join my Lift Beats room">
+<meta property="og:description" content="Talk to friends nearby while your music plays.">
+<title>Join a Lift Beats room</title>
+<style>
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #0b0d06; color: #fff; font: 18px/1.5 system-ui, sans-serif; }
+  main { max-width: 22rem; padding: 24px 20px; }
+  h1 { font-size: 1.7rem; line-height: 1.2; }
+  a { display: block; margin: 14px 0; padding: 15px; border-radius: 28px; text-align: center; text-decoration: none; font-weight: 600; color: #fff; border: 2px solid #6b7052; }
+  a.main { background: #d4ff3a; border-color: #d4ff3a; color: #000; }
+  a:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+  p { color: #cfd2c4; }
+  [hidden] { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Join a Lift Beats room</h1>
+  <p id="text">This invite link is incomplete. Ask your friend to send it again.</p>
+  <a id="open" class="main" hidden>Open in Lift Beats</a>
+  <a href="https://github.com/TAPSSebas/lift-beats/releases">Get the Android app</a>
+  <p>You need to be near your friend. The room itself works without internet.</p>
+</main>
+<script>
+  // The invite stays on this phone: the part of the address after # is never sent to the website.
+  function show() {
+    var code = "";
+    try { code = decodeURIComponent(location.hash.slice(1)); } catch (e) {}
+    var ok = /^LB[23][A-Za-z0-9:_-]{40,}$/.test(code), open = document.getElementById("open");
+    open.hidden = !ok;
+    if (!ok) return;
+    document.getElementById("text").textContent = "Your friend invited you. Open the invite in the app.";
+    open.href = "intent://join?i=" + encodeURIComponent(code) + "#Intent;scheme=liftbeats;package=app.liftbeats.spike;end";
+  }
+  addEventListener("hashchange", show);
+  show();
+</script>
+</body>
+</html>

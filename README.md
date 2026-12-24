@@ -6,14 +6,14 @@ An Android app for listening to your own music while talking to friends nearby, 
 
 ## What works so far
 
-- Host a Wi-Fi Direct network and join it with a QR code
+- Host a Wi-Fi Direct network and join it with an invite link or a QR code
 - Encrypted live voice for up to 5 phones, with hold-to-talk or open microphone
 - Music from a file on the phone, which gets quieter while a friend talks
 - Earbud microphone by default, with the phone's as an option
 - A beep in your ears when you talk too loud, with an adjustable limit and an off switch
 - Five color presets
 
-Joining and talking between two real phones has not been tested yet. See [the phone test](docs/PHONE_TEST.md) and [the architecture](docs/ARCHITECTURE.md).
+Two real phones have connected with version 0.2. Longer sessions still need testing. See [the phone test](docs/PHONE_TEST.md) and [the architecture](docs/ARCHITECTURE.md).
 
 ## Build
 

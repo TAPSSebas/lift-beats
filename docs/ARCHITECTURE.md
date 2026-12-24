@@ -51,6 +51,16 @@ Consequences:
 
 Nearby scanning is also offered. Wi-Fi Direct discovery requires the phone's Location setting to be on; the QR path does not use that discovery.
 
+### Invite links
+
+A link and the QR code carry the same invite: a random token and the host's public key. The Wi-Fi Direct name and password are worked out from the token, which keeps both short. If the host had to use a hotspot, the invite also holds that network's name and password and is longer.
+
+- The invite sits after `#` in the address, so it is never sent to the website. The website is static and lives in `web/`.
+- Android opens the link straight in the app once it has verified the website; until then the browser shows a page with an **Open in Lift Beats** button.
+- Joining is always confirmed by the user. Whoever has the link can join while nearby.
+- Receiving a message needs internet. The room itself does not.
+- `web/.well-known/assetlinks.json` lists the app's signing key. A release key must be added there.
+
 ### When Wi-Fi Direct does not start
 
 The first phone test (app 0.1) had a Phone (1) that could neither create nor join, while the other phone created at once. The cause is not confirmed. Since 0.2:

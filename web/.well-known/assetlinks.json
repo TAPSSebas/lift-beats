@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.liftbeats.spike",
+      "sha256_cert_fingerprints": [
+        "7E:6E:74:65:C4:5A:1A:6B:BC:58:D4:A5:40:2C:CB:3C:71:50:52:B2:69:80:89:32:E2:52:1A:68:2D:38:CB:19"
+      ]
+    }
+  }
+]

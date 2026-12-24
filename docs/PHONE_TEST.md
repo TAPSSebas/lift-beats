@@ -34,9 +34,16 @@ Then swap: phone B creates and phone A joins.
 | Leave, then **Rejoin last host** | Joins without a scan |
 | Receive a phone call (airplane mode off) | The microphone pauses, then returns |
 
+## Joining with a link
+
+1. Phone A: **Create network**, then **Send invite link** and pick an app such as WhatsApp.
+2. Phone B: tap the link, then **Join**. If a web page opens first, tap **Open in Lift Beats**.
+
+Receive the message before you lose internet.
+
 ## If a phone cannot create or join
 
-1. Use the same app version on both phones: version 0.2 codes do not work with 0.1.
+1. Use the same app version on both phones: codes and links from 0.3 do not work with older versions.
 2. Turn on Location, turn off the phone's own hotspot, and turn Wi-Fi off and on.
 3. When joining, Android may show its own window. Tap the network, then **Connect**. This can take over a minute.
 4. If it still fails, tap **Share these messages** at the bottom of the app.

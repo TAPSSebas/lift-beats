@@ -293,7 +293,7 @@ class SpikeService : Service() {
             scope.launch {
                 when (state) {
                     SessionState.CONNECTING -> status("Contacting host…")
-                    SessionState.CONNECTED -> status(if (_ui.value.inviteCode != null) "Network open: friends can scan the code" else "Connected")
+                    SessionState.CONNECTED -> status(if (_ui.value.inviteCode != null) "Network open: send the link or show the code" else "Connected")
                     SessionState.RECONNECTING -> { _ui.update { it.copy(drops = it.drops + 1) }; status("Reconnecting…") }
                     SessionState.CLOSED -> Unit
                 }

@@ -179,13 +179,23 @@ class SessionTest {
         return SecureChannel(i.split()) to SecureChannel(r.split())
     }
 
-    @Test fun `invite survives a round trip and rejects junk`() {
-        val back = Invite.decode(identity.invite.encode())!!
-        assertEquals(identity.invite.networkName, back.networkName); assertArrayEquals(identity.invite.hostKey, back.hostKey)
-        assertArrayEquals(identity.invite.token, back.token)
-        for (bad in listOf("", "https://example.com", "LB2:a:b:c:d:e:2", identity.invite.encode().dropLast(8) + ":80:2", "LB1" + identity.invite.encode().drop(3), identity.invite.encode().dropLast(1) + "9"))
+    @Test fun `short invite survives a round trip and suits a small QR code`() {
+        repeat(20) {
+            val invite = HostIdentity.create().invite; val text = invite.encode(); val back = Invite.decode(text)!!
+            assertEquals(invite.networkName, back.networkName); assertEquals(invite.passphrase, back.passphrase)
+            assertArrayEquals(invite.hostKey, back.hostKey); assertArrayEquals(invite.token, back.token)
+            assertTrue(back.isWifiDirect); assertTrue(text, text.length <= 90 && text.matches(Regex("[A-Z0-9]+")))
+        }
+    }
+
+    @Test fun `invite rejects junk`() {
+        val good = identity.invite.encode()
+        for (bad in listOf("", "LB3", "https://example.com", "LB2:a:b:c:d:e:2", good.dropLast(4), good + "AAAA", good.dropLast(1) + "!", good.lowercase()))
             assertNull(bad, Invite.decode(bad))
     }
+
+    @Test fun `different hosts get different networks`() =
+        assertEquals(50, List(50) { HostIdentity.create().invite.networkName }.toSet().size)
 
     @Test fun `invite can carry a hotspot with an unusual name`() {
         val hotspot = identity.invite.onNetwork("Andr:oid Share é", "pass:word 12", wpa3 = true)
