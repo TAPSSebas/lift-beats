@@ -51,6 +51,15 @@ Consequences:
 
 Nearby scanning is also offered. Wi-Fi Direct discovery requires the phone's Location setting to be on; the QR path does not use that discovery.
 
+### When Wi-Fi Direct does not start
+
+The first phone test (app 0.1) had a Phone (1) that could neither create nor join, while the other phone created at once. The cause is not confirmed. Since 0.2:
+
+- Hosting starts on 2.4 GHz, which every phone can see. 5 GHz is an option.
+- Hosting counts as started only when the group exists, because Android reports success earlier than that.
+- If Wi-Fi Direct fails, the host opens a local-only hotspot. Its name and password change each time, so friends must scan again.
+- The app logs the phone model, Android version and Wi-Fi state, and the messages can be shared.
+
 ### Connection loss
 
 - A heartbeat runs every second. After 3 seconds of silence the friend shows as "Reconnecting".

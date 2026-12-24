@@ -9,11 +9,12 @@ android {
         applicationId = "app.liftbeats.spike"
         minSdk = 31
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1-link-test"
+        versionCode = 2
+        versionName = "0.2-link-test"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += listOf("arm64-v8a") }
     }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     lint { abortOnError = true }
 }
@@ -24,4 +25,7 @@ dependencies {
     implementation(libs.activity.compose)
     implementation(libs.media3.exoplayer)
     implementation(libs.zxing.embedded)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.junit)
+    androidTestImplementation(libs.androidx.test.rules)
 }

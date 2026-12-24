@@ -11,29 +11,41 @@ class Invite(
     val hostKey: ByteArray,
     val token: ByteArray,
     val port: Int,
+    /** The network uses WPA3 instead of WPA2. */
+    val wpa3: Boolean = false,
 ) {
+    /** False for a hotspot, whose name and password Android picks anew each time. */
+    val isWifiDirect get() = DIRECT.matches(networkName)
+
+    /** Same host and keys, reached through another network. */
+    fun onNetwork(name: String, passphrase: String, wpa3: Boolean) = Invite(name, passphrase, hostKey, token, port, wpa3)
+
     fun encode(): String = listOf(
-        PREFIX, networkName, passphrase, b64.encodeToString(hostKey), b64.encodeToString(token), port.toString(),
+        PREFIX, b64.encodeToString(networkName.toByteArray()), b64.encodeToString(passphrase.toByteArray()),
+        b64.encodeToString(hostKey), b64.encodeToString(token), port.toString(), if (wpa3) "3" else "2",
     ).joinToString(":")
 
     companion object {
         const val TOKEN_SIZE = 16
         const val KEY_SIZE = 32
         const val DEFAULT_PORT = 47820
-        private const val PREFIX = "LB1"
+        private const val PREFIX = "LB2"
+        private val DIRECT = Regex("DIRECT-[A-Za-z0-9]{2}.*")
         private val b64 = Base64.getUrlEncoder().withoutPadding()
 
         /** Returns null for anything that is not a well-formed Lift Beats code. */
         fun decode(text: String): Invite? {
             val p = text.split(":")
-            if (p.size != 6 || p[0] != PREFIX) return null
+            if (p.size != 7 || p[0] != PREFIX || p[6] !in setOf("2", "3")) return null
             return try {
+                val name = String(Base64.getUrlDecoder().decode(p[1]))
+                val pass = String(Base64.getUrlDecoder().decode(p[2]))
                 val key = Base64.getUrlDecoder().decode(p[3])
                 val token = Base64.getUrlDecoder().decode(p[4])
                 val port = p[5].toInt()
-                if (!p[1].matches(Regex("DIRECT-[A-Za-z0-9]{2}[A-Za-z0-9-]{0,20}"))) return null
-                if (p[2].length !in 8..63 || key.size != KEY_SIZE || token.size != TOKEN_SIZE || port !in 1024..65535) null
-                else Invite(p[1], p[2], key, token, port)
+                if (name.toByteArray().size !in 1..32) return null
+                if (pass.length !in 8..63 || key.size != KEY_SIZE || token.size != TOKEN_SIZE || port !in 1024..65535) null
+                else Invite(name, pass, key, token, port, wpa3 = p[6] == "3")
             } catch (_: IllegalArgumentException) {
                 null
             }

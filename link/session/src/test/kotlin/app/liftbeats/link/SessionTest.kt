@@ -183,8 +183,16 @@ class SessionTest {
         val back = Invite.decode(identity.invite.encode())!!
         assertEquals(identity.invite.networkName, back.networkName); assertArrayEquals(identity.invite.hostKey, back.hostKey)
         assertArrayEquals(identity.invite.token, back.token)
-        for (bad in listOf("", "https://example.com", "LB1:a:b:c:d:e", identity.invite.encode().dropLast(6) + ":80", "LB2" + identity.invite.encode().drop(3)))
+        for (bad in listOf("", "https://example.com", "LB2:a:b:c:d:e:2", identity.invite.encode().dropLast(8) + ":80:2", "LB1" + identity.invite.encode().drop(3), identity.invite.encode().dropLast(1) + "9"))
             assertNull(bad, Invite.decode(bad))
+    }
+
+    @Test fun `invite can carry a hotspot with an unusual name`() {
+        val hotspot = identity.invite.onNetwork("Andr:oid Share é", "pass:word 12", wpa3 = true)
+        val back = Invite.decode(hotspot.encode())!!
+        assertEquals("Andr:oid Share é", back.networkName); assertEquals("pass:word 12", back.passphrase)
+        assertTrue(back.wpa3); assertFalse(back.isWifiDirect); assertTrue(identity.invite.isWifiDirect)
+        assertArrayEquals(identity.invite.token, back.token)
     }
 
     @Test fun `long names are trimmed without breaking characters`() {

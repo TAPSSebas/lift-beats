@@ -26,6 +26,10 @@ class Store(context: Context) {
         get() = Palette.named(prefs.getString("palette", null))
         set(v) = prefs.edit { putString("palette", v.name) }
 
+    var prefer5Ghz: Boolean
+        get() = prefs.getBoolean("prefer_5ghz", false)
+        set(v) = prefs.edit { putBoolean("prefer_5ghz", v) }
+
     var mic: MicChoice
         get() = if (prefs.getBoolean("phone_mic", false)) MicChoice.PHONE else MicChoice.EARBUDS
         set(v) = prefs.edit { putBoolean("phone_mic", v == MicChoice.PHONE) }

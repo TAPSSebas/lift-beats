@@ -163,6 +163,13 @@ class MainActivity : ComponentActivity() {
                 }
             }
             HorizontalDivider()
+            if (ui.log.isNotEmpty()) {
+                OutlinedButton({
+                    val text = Intent(Intent.ACTION_SEND).setType("text/plain")
+                        .putExtra(Intent.EXTRA_TEXT, "Lift Beats ${BuildConfig.VERSION_NAME}: ${ui.status}\n" + ui.log.joinToString("\n"))
+                    startActivity(Intent.createChooser(text, "Share messages"))
+                }) { Text("Share these messages") }
+            }
             ui.log.asReversed().forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
         }
     }
@@ -179,6 +186,15 @@ class MainActivity : ComponentActivity() {
                     .setOrientationLocked(false).setPrompt("Scan the code on your friend's phone"),
             )
         }, Modifier.fillMaxWidth()) { Text("Join by scanning") }
+        var five by remember { mutableStateOf(store.prefer5Ghz) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Switch(five, { five = it; store.prefer5Ghz = it })
+            Spacer(Modifier.width(12.dp))
+            Column {
+                Text("Create on 5 GHz")
+                Text("Less Bluetooth interference, but some phones cannot join", style = MaterialTheme.typography.bodySmall)
+            }
+        }
         val last = remember(s) { store.lastHost }
         if (last != null) OutlinedButton({ join(last) }, Modifier.fillMaxWidth()) { Text("Rejoin last host") }
     }

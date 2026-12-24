@@ -157,13 +157,14 @@ class SpikeService : Service() {
         val identity = store.identity
         while (true) {
             status("Creating network…")
-            link.host(identity.invite)
-            _ui.update { it.copy(inviteCode = identity.invite.encode()) }
+            val invite = link.host(identity.invite)
+            _ui.update { it.copy(inviteCode = invite.encode()) }
             val closed = CompletableDeferred<CloseReason?>()
             val s = withContext(Dispatchers.IO) {
                 HostSession(hostSocket(identity.invite.port), identity, store.name, listener(closed))
             }
             runSession(s, link, null, closed)?.let { return@begin }
+            _ui.update { it.copy(inviteCode = null) }
             log("Network disappeared; creating it again")
         }
     }
@@ -216,6 +217,7 @@ class SpikeService : Service() {
     ): CloseReason? {
         session = s
         s.start()
+        if (!wifiLock.isHeld) wifiLock.acquire() // Only now: low-latency mode can hold back the scans that joining needs.
         val watcher = scope.launch {
             var missing = 0
             while (true) {
@@ -245,8 +247,8 @@ class SpikeService : Service() {
             try {
                 startReport()
                 wake.acquire(4 * 60 * 60 * 1000L)
-                wifiLock.acquire()
-                val l = WifiDirectLink(this@SpikeService, ::log).also { link = it }
+                val l = WifiDirectLink(this@SpikeService, ::log, ::status, store.prefer5Ghz).also { link = it }
+                log(l.describe())
                 engine = VoiceEngine(
                     this@SpikeService,
                     send = { seq, last, opus -> session?.sendVoice(seq, last, opus) },
