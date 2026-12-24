@@ -1,0 +1,187 @@
+# Lift Beats: Phase 1 architecture proposal
+
+Status: **approved** (24 December 2026). Step 1.5, the connection and voice test app, is built and awaiting tests on the two phones. See [PHONE_TEST.md](PHONE_TEST.md).
+
+Items marked **[test]** come from engineering judgement, not documentation. They must be proven on the real phones.
+
+## 1. The main question
+
+> What is the best way to connect several phones locally and carry live voice while music keeps playing, without internet?
+
+**One phone hosts a Wi-Fi Direct group, and the others join it directly. Voice travels as encrypted Opus packets over UDP, relayed by the host. Music plays from each phone's own storage in the same app. The earbuds' own microphone is used when earbuds are connected; the phone's microphone is the fallback and an option.**
+
+- **Wi-Fi Direct needs no router, internet or SIM**, and has far more capacity than voice needs.
+- **The app can choose the network name and password** (Android 10+), so one QR code can carry everything needed to join.
+- **The host relays voice.** Each phone sends one stream, and adding a friend does not change what the others send.
+- **Bluetooth is the fallback for two phones**, not the main route.
+
+## 2. Target phones
+
+| | Nothing Phone (1) | Nothing Phone (4b) |
+|---|---|---|
+| Android | 15, final version; updates ended July 2026 | Ships with 16; three years of upgrades reported |
+| Chipset | Snapdragon 778G+ (not re-checked) | Snapdragon 6 Gen 4 |
+| Wi-Fi | Wi-Fi 6 (not re-checked) | Wi-Fi 6 in most listings; sources disagree |
+| Bluetooth | 5.2 (not re-checked) | 6.0 |
+
+Consequences:
+
+- **Minimum Android 12 (API 31).** This covers both phones and most friends' phones, and avoids the older Bluetooth permission model.
+- **Target API 36 at first.** Apps that target API 37 must request the new `ACCESS_LOCAL_NETWORK` permission. We will design the permission screen for it and move up later.
+- **No dependence on Android 16-only features**, because the Phone (1) will never get them. That rules out app-chosen hotspot names through `startLocalOnlyHotspotWithConfiguration`.
+
+## 3. Connection options compared
+
+| Option | Phones | Verdict |
+|---|---|---|
+| **Wi-Fi Direct group with fixed name and password** | Several; limit depends on the phone | **Primary** |
+| **Same Wi-Fi network or a manual hotspot** | Several | **Supported.** Same voice code, found automatically with mDNS |
+| Local-only hotspot | Several | **Backup host mode.** Before Android 16 the system picks a name and password, so friends must scan a new code each session |
+| **Bluetooth Classic (RFCOMM)** | 2 | **Fallback.** Shares the radio with Bluetooth headphones, so expect more delay and possible stutter **[test]** |
+| Bluetooth LE | n/a | Possible later for "friend nearby" hints; not for voice in v1 |
+| Wi-Fi Aware | Several | Rejected: optional hardware, not confirmed on these phones |
+| Google Nearby Connections | Several | Rejected: needs Google Play services and hides which radio is used |
+
+### Joining
+
+1. The host taps **Create**. The app starts the group and shows a QR code with the network name, password, and the host's public key.
+2. A friend scans it. The app joins as a Wi-Fi Direct client using that name and password.
+3. If that fails, it falls back to Android's Wi-Fi request API (`WifiNetworkSpecifier`). Android shows an approval dialog the first time and can skip it for an access point already approved.
+4. The host's details are saved, so reconnecting does not need a new scan **[test]**.
+
+Nearby scanning is also offered. Wi-Fi Direct discovery requires the phone's Location setting to be on; the QR path does not use that discovery.
+
+### Connection loss
+
+- A heartbeat runs every second. After 3 seconds of silence the friend shows as "Reconnecting".
+- Retries back off from 1 to 15 seconds and stop after 2 minutes, or when the user disconnects.
+- If the host leaves, the session ends with a clear message. Automatic host handover is out of scope for v1.
+
+## 4. Voice
+
+```
+mic -> echo/noise/gain processing -> Opus encode -> encrypt -> UDP or RFCOMM -> host relay
+host relay -> decrypt -> jitter buffer -> Opus decode -> mix friends -> speaker/headphones
+```
+
+- **Opus**, mono, 20 ms frames, about 24 kbit/s, with loss concealment. Five phones talking at once is still under roughly 1 Mbit/s in total.
+- **Own small pipeline rather than full WebRTC.** WebRTC is the strongest alternative: its jitter buffer and echo control are excellent. But it is built around IP networks, so Bluetooth would need a second voice system. One packet format over both links is simpler. We pay for that by writing and tuning a jitter buffer.
+- **If the Wi-Fi test in section 8 shows poor quality, switch Wi-Fi voice to WebRTC.** The `voice` module boundary allows it.
+- **Push-to-talk is the default**; open mic is optional.
+- **Target delay:** under 150 ms mouth to ear with wired headphones or the speaker **[test]**. Bluetooth headphones add their own delay, which the app cannot remove.
+- **Group size:** designed for up to 5 phones. Only the sizes we test will be advertised.
+
+### Encryption
+
+A standard Noise handshake from an existing library, not home-made cryptography, sets up keys between phones. The QR code carries the host's key, so a stranger on the network cannot impersonate the host. On connections made without a QR code, both people compare a short code. The host relays audio and is trusted by the group.
+
+## 5. Music and voice together
+
+The usual problem is Bluetooth headphones. When an app uses their microphone, they switch from the music profile (A2DP) to the call profile (HFP), and music sounds like a phone call.
+
+| Mode | Microphone | Music quality | Use |
+|---|---|---|---|
+| **Earbud mic (default)** | Earbuds | Call quality on classic Bluetooth while talking | Phone in a bag, pocket or locker |
+| **Phone mic** | Phone | Full | Phone within reach, such as in an armband or on a bench |
+| **Wired headset** | Headset | Full | Best overall |
+| **Loudspeaker** | Phone | Full, lowered while talking | Push-to-talk only, to avoid echo |
+
+- **Earbud link:** it opens when the user talks and closes 5 seconds after they stop, so music returns to full quality. With an open microphone it stays open. Opening it takes a moment, so the first word of push-to-talk can be cut off **[test]**. Earbuds with LE Audio may avoid the quality drop **[test]**.
+- **Mixing:** Android already mixes several streams from one app. Music and voice share a single audio focus request, so they never pause each other.
+- **Ducking:** the app lowers its own music when a friend speaks, by an adjustable amount.
+- **Echo:** Android's voice microphone source uses echo cancellation where the phone has it. Whether it also removes our own music from the loudspeaker is uncertain, hence push-to-talk there **[test]**.
+- **Incoming call:** the microphone stops, music pauses, and friends see "On a call". Music resumes afterwards if it was playing.
+- **Background use:** the voice service must start while the app is open; Android then lets it continue with the screen off. The mic cannot be started from the background.
+
+### Talking-loudness warning
+
+The app estimates how loudly the user talks and beeps in their own headphones above a limit they choose (50 to 100 dB). It can be turned off completely.
+
+- **The dB value is an estimate.** Android recommends, but does not require, a standard microphone level, and distance changes the reading. A calibration setting corrects the offset.
+- **The meter changes the microphone setting.** Android's call setting may level out loud and quiet speech, so the app uses the speech-recognition setting while the meter is on. Echo cancellation is still requested, but the effect on voice quality needs testing **[test]**.
+- It measures only while the microphone is already live. No sound is stored.
+
+## 6. Technology
+
+| Area | Choice |
+|---|---|
+| Language and UI | Kotlin, Jetpack Compose, Material 3 with a custom Nothing-inspired theme |
+| Music | Media3 ExoPlayer and `MediaSessionService` (background play, lock-screen controls) |
+| Library data | MediaStore, folder import through the system picker, Room for playlists, DataStore for settings |
+| Voice | AudioRecord/AudioTrack first; Oboe only if measured delay requires it. libopus through the NDK |
+| Structure | Coroutines and Flow, Hilt, Gradle modules |
+
+Flutter and React Native were rejected: the difficult parts would all be native Android code anyway.
+
+MP3, WAV, FLAC, AAC, M4A (AAC) and OGG are covered by Media3 and Android's decoders. M4A files containing Apple Lossless may not play, and will show an error that says so.
+
+### Modules
+
+```
+app                 navigation, dependency wiring
+core:model          shared types
+core:design         theme and reusable components
+core:audio-session  the only owner of focus, routing, ducking, interruptions
+music:library       scanning, metadata, artwork, playlists
+music:player        playback engine, queue, media session
+link:api            Transport interface shared by all connections
+link:discovery      QR, mDNS, Wi-Fi Direct and Bluetooth discovery
+link:wifi           Wi-Fi Direct, hotspot, same network
+link:bluetooth      RFCOMM
+link:session        handshake, members, heartbeat, reconnect, relay
+voice               capture, codec, jitter buffer, mixing
+feature:music / feature:connect / feature:settings
+```
+
+`voice` knows only `Transport`, never Wi-Fi or Bluetooth. That lets us test it with a simulated lossy link.
+
+## 7. Limitations to accept
+
+- **Range** is that of phone Wi-Fi, reduced by walls and bodies. There is no phone-to-phone mesh.
+- **Force-stopping the app** ends music and voice. Aggressive battery settings may too; we will test this on Nothing OS.
+- **Home Wi-Fi** may drop on a phone that joins through the fallback path.
+- **Signal strength** is not available for every link type. The app will show measured delay and packet loss instead of inventing a bar.
+- **iOS later:** an iPhone could join an Android host's Wi-Fi and use the same voice protocol. iOS apps cannot create a hotspot, use Android's Wi-Fi Direct, or open general Bluetooth Classic links to phones. Android would always host.
+
+## 8. Roadmap
+
+I recommend one change to the requested order: **test the risky part before building the interface.**
+
+| Step | Result | Done when |
+|---|---|---|
+| **1.5 Connection and voice test** | Bare test app | Both Nothing phones, in airplane mode with Wi-Fi on, talk for 15 minutes with music playing and screens off |
+| 2 UI foundation | Navigation, theme, components | All three sections work in dark and light themes |
+| 3 Music player | Full local player | Every format plays, with background and lock-screen control |
+| 4 Connectivity | Full connection manager | Create, join, drop and reconnect work on Wi-Fi and Bluetooth |
+| 5 Voice | Push-to-talk, open mic, mute | Delay and packet loss measured and recorded |
+| 6 Audio integration | Routing modes, ducking, calls | Each row of the section 5 table tested |
+| 7 Hardening | Battery, 3+ phones, long sessions | Results documented |
+
+Step 1.5 must answer:
+
+1. Can each phone host, and can the other join by name and password?
+2. Does the group survive 15 minutes with both screens off?
+3. Does Bluetooth headphone music stay at full quality while the phone's mic is live?
+4. What are the real delay and packet loss?
+5. Does saved-host reconnection work without a new scan?
+
+An emulator cannot answer these. Both phones are needed, with USB debugging on.
+
+### Build setup
+
+Java 21 is in `~/Library/Java/JavaVirtualMachines` and the Android SDK is in `~/Library/Android/sdk`. The folder name "Lift Beats" contains a space, which some native build tools handle badly. The current build works with it.
+
+## 9. Sources
+
+- [Wi-Fi Direct configuration](https://developer.android.com/reference/android/net/wifi/p2p/WifiP2pConfig.Builder) and [Wi-Fi Direct guide](https://developer.android.com/develop/connectivity/wifi/wifip2p)
+- [Local-only hotspot](https://developer.android.com/develop/connectivity/wifi/localonlyhotspot) and [WifiManager](https://developer.android.com/reference/android/net/wifi/WifiManager)
+- [Wi-Fi peer-to-peer request API](https://developer.android.com/develop/connectivity/wifi/wifi-bootstrap)
+- [Local network permission](https://developer.android.com/privacy-and-security/local-network-permission)
+- [Background audio rules in Android 17](https://developer.android.com/about/versions/17/changes/bg-audio)
+- [Foreground service types](https://developer.android.com/develop/background-work/services/fgs/service-types)
+- [Audio focus](https://developer.android.com/media/optimize/audio-focus) and [voice microphone source](https://developer.android.com/reference/android/media/MediaRecorder.AudioSource)
+- [Media3 supported formats](https://developer.android.com/media/media3/exoplayer/supported-formats)
+- [Bluetooth music and call profiles](https://docs.unity.com/en-us/vivox-core/developer-guide/android/bluetooth-profile-management)
+- [Nearby Connections strategies](https://developers.google.com/nearby/connections/strategies)
+- [Phone (1) end of updates](https://9to5google.com/2026/07/04/nothing-officially-ends-phone-1-software-updates-with-a-final-farewell/) and [Phone (1) Android 16 decision](https://www.notebookcheck.net/Nothing-Phone-1-officially-slated-to-miss-out-on-Android-16-upgrade.1112400.0.html)
+- [Phone (4b) at GSMArena](https://m.gsmarena.com/nothing_phone_(4b)-ampp-14781.php) and [PhoneRanked](https://phoneranked.com/phones/nothing/phone-4b/)

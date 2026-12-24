@@ -1,0 +1,91 @@
+package app.liftbeats.link
+
+/** One encoded voice frame. [last] marks the end of a stretch of talking. */
+class VoiceFrame(val sender: Int, val seq: Int, val last: Boolean, val opus: ByteArray)
+
+enum class MemberState { CONNECTED, RECONNECTING }
+
+data class Member(val id: Int, val name: String, val state: MemberState, val rttMs: Int?)
+
+enum class SessionState { CONNECTING, CONNECTED, RECONNECTING, CLOSED }
+
+enum class CloseReason { LOCAL, HOST_LEFT, TIMED_OUT, FULL }
+
+/** Callbacks arrive on the session's network thread and must return quickly. */
+interface SessionListener {
+    fun onState(state: SessionState, reason: CloseReason?) {}
+    fun onMembers(members: List<Member>) {}
+    fun onVoice(frame: VoiceFrame) {}
+}
+
+interface Session {
+    fun start()
+    fun sendVoice(seq: Int, last: Boolean, opus: ByteArray)
+    fun close()
+}
+
+/** Overridden by tests so timeouts do not take minutes. */
+class Timing(
+    val heartbeatMs: Long = 1_000,
+    val lostAfterMs: Long = 3_000,
+    val giveUpAfterMs: Long = 120_000,
+    val retryMinMs: Long = 500,
+    val retryMaxMs: Long = 15_000,
+)
+
+internal object Wire {
+    const val HELLO: Byte = 1
+    const val WELCOME: Byte = 2
+    const val DATA: Byte = 3
+
+    const val AUDIO: Byte = 1
+    const val PING: Byte = 2
+    const val PONG: Byte = 3
+    const val ROSTER: Byte = 4
+    const val BYE: Byte = 5
+    const val MAX_PACKET = 1400
+    const val MAX_NAME = 40
+    const val GUEST_ID_SIZE = 8
+
+    fun audio(f: VoiceFrame): ByteArray = java.nio.ByteBuffer.allocate(7 + f.opus.size)
+        .put(AUDIO).put(f.sender.toByte()).putInt(f.seq).put(if (f.last) 1 else 0).put(f.opus).array()
+
+    fun readAudio(p: ByteArray): VoiceFrame? {
+        if (p.size < 7) return null
+        val b = java.nio.ByteBuffer.wrap(p, 1, p.size - 1)
+        val sender = b.get().toInt()
+        val seq = b.int
+        val last = b.get() != 0.toByte()
+        return VoiceFrame(sender, seq, last, p.copyOfRange(7, p.size))
+    }
+
+    fun time(kind: Byte, nanos: Long): ByteArray = java.nio.ByteBuffer.allocate(9).put(kind).putLong(nanos).array()
+    fun readTime(p: ByteArray): Long? = if (p.size == 9) java.nio.ByteBuffer.wrap(p, 1, 8).long else null
+
+    /** Trims without splitting a multi-byte character. */
+    fun nameBytes(name: String): ByteArray {
+        var s = name.trim().ifEmpty { "Friend" }
+        while (s.toByteArray().size > MAX_NAME) s = s.substring(0, s.offsetByCodePoints(s.length, -1))
+        return s.toByteArray()
+    }
+
+    fun roster(members: List<Member>): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        val d = java.io.DataOutputStream(out)
+        d.writeByte(ROSTER.toInt())
+        d.writeByte(members.size)
+        members.forEach { d.writeByte(it.id); d.writeByte(it.state.ordinal); d.writeUTF(it.name) }
+        return out.toByteArray()
+    }
+
+    fun readRoster(p: ByteArray): List<Member>? = try {
+        val d = java.io.DataInputStream(p.inputStream(1, p.size - 1))
+        List(d.readUnsignedByte()) {
+            val id = d.readUnsignedByte()
+            val state = MemberState.entries.getOrNull(d.readUnsignedByte()) ?: return null
+            Member(id, d.readUTF(), state, null)
+        }
+    } catch (_: java.io.IOException) {
+        null
+    }
+}

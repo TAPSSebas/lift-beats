@@ -1,0 +1,61 @@
+package app.liftbeats.spike
+
+import android.content.Context
+import android.os.Build
+import androidx.core.content.edit
+import app.liftbeats.link.GuestSession
+import app.liftbeats.link.HostIdentity
+import app.liftbeats.link.Invite
+import app.liftbeats.voice.LoudnessSettings
+import app.liftbeats.voice.MicChoice
+import java.util.Base64
+
+/** Private app storage, excluded from backup. Saved identities make rejoining possible without a scan. */
+class Store(context: Context) {
+    private val prefs = context.getSharedPreferences("link", Context.MODE_PRIVATE)
+
+    var name: String
+        get() = prefs.getString("name", null) ?: Build.MODEL
+        set(v) = prefs.edit { putString("name", v) }
+
+    var lastHost: Invite?
+        get() = prefs.getString("last_host", null)?.let(Invite::decode)
+        set(v) = prefs.edit { putString("last_host", v?.encode()) }
+
+    var palette: Palette
+        get() = Palette.named(prefs.getString("palette", null))
+        set(v) = prefs.edit { putString("palette", v.name) }
+
+    var mic: MicChoice
+        get() = if (prefs.getBoolean("phone_mic", false)) MicChoice.PHONE else MicChoice.EARBUDS
+        set(v) = prefs.edit { putBoolean("phone_mic", v == MicChoice.PHONE) }
+
+    var loudness: LoudnessSettings
+        get() {
+            val d = LoudnessSettings()
+            return LoudnessSettings(
+                prefs.getBoolean("loud_on", d.enabled), prefs.getInt("loud_limit", d.limitDb),
+                prefs.getInt("loud_calibration", d.calibrationDb),
+            )
+        }
+        set(v) = prefs.edit {
+            putBoolean("loud_on", v.enabled); putInt("loud_limit", v.limitDb); putInt("loud_calibration", v.calibrationDb)
+        }
+
+    val guestId: ByteArray
+        get() = bytes("guest_id") ?: GuestSession.newGuestId().also { save("guest_id", it) }
+
+    val identity: HostIdentity
+        get() {
+            val invite = prefs.getString("my_invite", null)?.let(Invite::decode)
+            val key = bytes("my_key")
+            if (invite != null && key != null) return HostIdentity(invite, key)
+            return HostIdentity.create().also {
+                prefs.edit { putString("my_invite", it.invite.encode()) }
+                save("my_key", it.privateKey)
+            }
+        }
+
+    private fun bytes(k: String) = prefs.getString(k, null)?.let { Base64.getDecoder().decode(it) }
+    private fun save(k: String, v: ByteArray) = prefs.edit { putString(k, Base64.getEncoder().encodeToString(v)) }
+}
