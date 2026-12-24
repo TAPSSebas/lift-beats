@@ -159,6 +159,7 @@ Built so far: `app`, `core:design`, `link:session`, `voice` and the three `featu
 - Three sections: Music, Connect and Settings. The mini-player shows on all of them, and an open room shows on the others, so a live microphone is never hidden.
 - Screens receive plain state and an actions interface. They know nothing about Android services, which keeps them easy to replace and test.
 - Dark, light and system themes, each with five presets. A test checks that all text reaches a contrast of 4.5 to 1.
+- Five styles (Dots, Smooth, Studio, Terminal, Arcade) change lettering, corners, panels, stand-in covers and waves, and never colors, so every style works with every preset. They live in `AppStyle` in `core:design`; screens do not know which one is active. They use Android's own fonts, so nothing extra is bundled.
 - The Music section shows clearly marked sample songs until step 3. They cannot play; a real file can be opened instead.
 - Playing music needs no microphone permission. It is only asked for when creating or joining a room.
 - Lowering music while a friend talks is optional, from 3 to 30 dB (10 by default).

@@ -29,6 +29,6 @@ class DesignTest {
     }
 
     @Test fun `unknown saved choices fall back`() {
-        assertEquals(Palette.MONO, Palette.named("gone")); assertEquals(ThemeMode.DARK, ThemeMode.named(null))
+        assertEquals(Palette.MONO, Palette.named("gone")); assertEquals(ThemeMode.DARK, ThemeMode.named(null)); assertEquals(AppStyle.DOTS, AppStyle.named("gone"))
     }
 }

@@ -2,6 +2,7 @@ package app.liftbeats.settings
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -14,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -28,6 +30,7 @@ import kotlin.math.roundToInt
 data class SettingsState(
     val theme: ThemeMode,
     val palette: Palette,
+    val style: AppStyle,
     val mic: MicChoice,
     val micGainDb: Int,
     val loudness: LoudnessSettings,
@@ -43,6 +46,7 @@ data class SettingsState(
 interface SettingsActions {
     fun setTheme(mode: ThemeMode)
     fun setPalette(palette: Palette)
+    fun setStyle(style: AppStyle)
     fun setMic(choice: MicChoice)
     fun setMicGain(db: Int)
     fun setLoudness(settings: LoudnessSettings)
@@ -62,7 +66,7 @@ fun SettingsScreen(state: SettingsState, actions: SettingsActions, modifier: Mod
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
             ThemeMode.entries.forEachIndexed { i, mode ->
                 SegmentedButton(
-                    mode == state.theme, { actions.setTheme(mode) }, SegmentedButtonDefaults.itemShape(i, ThemeMode.entries.size),
+                    mode == state.theme, { actions.setTheme(mode) }, SegmentedButtonDefaults.itemShape(i, ThemeMode.entries.size, LocalAppStyle.current.buttonShape),
                     colors = SegmentedButtonDefaults.colors(
                         activeContainerColor = MaterialTheme.colorScheme.primary, activeContentColor = MaterialTheme.colorScheme.onPrimary,
                         inactiveContainerColor = Color.Transparent,
@@ -73,6 +77,8 @@ fun SettingsScreen(state: SettingsState, actions: SettingsActions, modifier: Mod
         }
         Colors(state.palette, isDark(state.theme), actions::setPalette)
     }
+    SectionTitle("Style")
+    Styles(state, actions::setStyle)
     SectionTitle("Microphone")
     Panel {
         val earbuds = state.mic == MicChoice.EARBUDS
@@ -113,6 +119,29 @@ fun SettingsScreen(state: SettingsState, actions: SettingsActions, modifier: Mod
             state.messages.asReversed().forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
         }
     }
+}
+
+/** Each card is drawn in its own style, in the current colours. */
+@Composable
+private fun Styles(state: SettingsState, onPick: (AppStyle) -> Unit) {
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+        AppStyle.entries.forEach { style ->
+            val selected = style == state.style
+            LiftTheme(state.theme, state.palette, style) {
+                Column(
+                    Modifier.width(132.dp).clip(MaterialTheme.shapes.medium)
+                        .border(if (selected) 3.dp else 1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.medium)
+                        .selectable(selected, role = Role.RadioButton) { onPick(style) }.padding(Space.m),
+                    verticalArrangement = Arrangement.spacedBy(Space.s),
+                ) {
+                    CoverArt("Lift Beats", Modifier.size(56.dp).clip(MaterialTheme.shapes.small))
+                    Box(Modifier.height(32.dp).clearAndSetSemantics {}, Alignment.CenterStart) { StyledTitle("Beats", small = true) }
+                    Text(style.label, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+                }
+            }
+        }
+    }
+    Text(state.style.note, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable

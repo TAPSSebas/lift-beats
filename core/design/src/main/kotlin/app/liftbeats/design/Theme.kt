@@ -1,14 +1,13 @@
 package app.liftbeats.design
 
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -65,8 +64,6 @@ private val LiftType = Typography().run {
     )
 }
 
-private val LiftShapes = Shapes(small = RoundedCornerShape(12.dp), medium = RoundedCornerShape(20.dp), large = RoundedCornerShape(28.dp))
-
 /** Spacing steps, so screens line up with each other. */
 object Space {
     val xs = 4.dp
@@ -84,5 +81,8 @@ fun isDark(mode: ThemeMode) = when (mode) {
 }
 
 @Composable
-fun LiftTheme(mode: ThemeMode = ThemeMode.DARK, palette: Palette = Palette.MONO, content: @Composable () -> Unit) =
-    MaterialTheme(palette.scheme(isDark(mode)), LiftShapes, LiftType, content)
+fun LiftTheme(
+    mode: ThemeMode = ThemeMode.DARK, palette: Palette = Palette.MONO, style: AppStyle = AppStyle.DOTS, content: @Composable () -> Unit,
+) = CompositionLocalProvider(LocalAppStyle provides style) {
+    MaterialTheme(palette.scheme(isDark(mode)), style.shapes, LiftType.with(style.font), content)
+}

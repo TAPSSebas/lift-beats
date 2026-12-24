@@ -76,7 +76,7 @@ fun GroupScreen(library: Library, group: Group, name: String, actions: MusicActi
             IconButton(onBack) { Icon(LiftIcons.Back, "Back") }
             Row(Modifier.padding(bottom = Space.m), verticalAlignment = Alignment.CenterVertically) {
                 if (group == Group.ALBUMS) {
-                    DotArt(name, Modifier.size(112.dp).clip(MaterialTheme.shapes.medium))
+                    CoverArt(name, Modifier.size(112.dp).clip(MaterialTheme.shapes.medium))
                     Spacer(Modifier.width(Space.m))
                 }
                 Column {
@@ -98,12 +98,9 @@ private fun SongRow(song: Song, actions: MusicActions) = MediaRow(
 ) { Text(clock(song.durationMs), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
 
 @Composable
-fun MiniPlayer(now: NowPlaying, actions: MusicActions, onOpen: () -> Unit, modifier: Modifier = Modifier) = Surface(
-    modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceVariant,
-    contentColor = MaterialTheme.colorScheme.onSurface,
-) {
+fun MiniPlayer(now: NowPlaying, actions: MusicActions, onOpen: () -> Unit, modifier: Modifier = Modifier) = StyledSurface(modifier.fillMaxWidth()) {
     Row(Modifier.clickable(onClickLabel = "Open player", onClick = onOpen).padding(Space.s), verticalAlignment = Alignment.CenterVertically) {
-        DotArt(now.title, Modifier.size(44.dp).clip(MaterialTheme.shapes.small))
+        CoverArt(now.title, Modifier.size(44.dp).clip(MaterialTheme.shapes.small))
         Text(
             now.title, Modifier.weight(1f).padding(horizontal = Space.m), style = MaterialTheme.typography.titleMedium,
             maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -129,7 +126,7 @@ fun PlayerScreen(now: NowPlaying, actions: MusicActions, onBack: () -> Unit, mod
         verticalArrangement = Arrangement.spacedBy(Space.l), horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         IconButton(onBack, Modifier.align(Alignment.Start)) { Icon(LiftIcons.Down, "Close player") }
-        DotArt(now.title, Modifier.widthIn(max = 340.dp).fillMaxWidth().clip(MaterialTheme.shapes.large))
+        CoverArt(now.title, Modifier.widthIn(max = 340.dp).fillMaxWidth().clip(MaterialTheme.shapes.large))
         Text(now.title, Modifier.fillMaxWidth().semantics { heading() }, style = MaterialTheme.typography.headlineSmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
         Column {
             val shown = dragging?.toLong() ?: position
@@ -145,7 +142,7 @@ fun PlayerScreen(now: NowPlaying, actions: MusicActions, onBack: () -> Unit, mod
             }
         }
         Box(Modifier.fillMaxWidth()) {
-            FilledIconButton(actions::playPause, Modifier.size(80.dp).align(Alignment.Center)) { PlayPauseIcon(now.playing, Modifier.size(36.dp)) }
+            FilledIconButton(actions::playPause, Modifier.size(80.dp).align(Alignment.Center), shape = LocalAppStyle.current.buttonShape) { PlayPauseIcon(now.playing, Modifier.size(36.dp)) }
             IconToggleButton(now.repeat, actions::setRepeat, Modifier.align(Alignment.CenterEnd)) {
                 Icon(if (now.repeat) LiftIcons.RepeatOne else LiftIcons.Repeat, "Repeat this song")
             }

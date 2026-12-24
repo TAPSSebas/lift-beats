@@ -22,6 +22,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.liftbeats.connect.ConnectActions
 import app.liftbeats.connect.ConnectState
+import app.liftbeats.design.AppStyle
 import app.liftbeats.design.LiftTheme
 import app.liftbeats.design.Palette
 import app.liftbeats.design.ThemeMode
@@ -48,6 +49,7 @@ class MainActivity : ComponentActivity() {
     private var linked by mutableStateOf<Invite?>(null)
     private var theme by mutableStateOf(ThemeMode.DARK)
     private var palette by mutableStateOf(Palette.MONO)
+    private var style by mutableStateOf(AppStyle.DOTS)
     private var name by mutableStateOf("")
     private var prefer5Ghz by mutableStateOf(false)
 
@@ -125,6 +127,7 @@ class MainActivity : ComponentActivity() {
         store = Store(this)
         theme = store.theme
         palette = store.palette
+        style = store.style
         name = store.name
         prefer5Ghz = store.prefer5Ghz
         if (savedInstanceState == null) openLink(intent) // Not again after a rotation.
@@ -136,7 +139,7 @@ class MainActivity : ComponentActivity() {
                 val bars = if (dark) SystemBarStyle.dark(clear) else SystemBarStyle.light(clear, clear)
                 enableEdgeToEdge(bars, bars)
             }
-            LiftTheme(theme, palette) {
+            LiftTheme(theme, palette, style) {
                 service?.let { s ->
                     val ui by s.ui.collectAsState()
                     LiftApp(
@@ -168,7 +171,7 @@ class MainActivity : ComponentActivity() {
     )
 
     private fun settingsState(ui: UiState) = SettingsState(
-        theme = theme, palette = palette, mic = ui.mic, micGainDb = ui.micGainDb, loudness = ui.loudness, duck = ui.duck, talkingDb = ui.talkingDb,
+        theme = theme, palette = palette, style = style, mic = ui.mic, micGainDb = ui.micGainDb, loudness = ui.loudness, duck = ui.duck, talkingDb = ui.talkingDb,
         inRoom = ui.active, prefer5Ghz = prefer5Ghz, version = BuildConfig.VERSION_NAME, messages = ui.log,
     )
 
@@ -202,6 +205,7 @@ class MainActivity : ComponentActivity() {
     private val settingsActions = object : SettingsActions {
         override fun setTheme(mode: ThemeMode) { theme = mode; store.theme = mode }
         override fun setPalette(palette: Palette) { this@MainActivity.palette = palette; store.palette = palette }
+        override fun setStyle(style: AppStyle) { this@MainActivity.style = style; store.style = style }
         override fun setMic(choice: MicChoice) { service?.setMic(choice) }
         override fun setMicGain(db: Int) { service?.setMicGain(db) }
         override fun setLoudness(settings: LoudnessSettings) { service?.setLoudness(settings) }

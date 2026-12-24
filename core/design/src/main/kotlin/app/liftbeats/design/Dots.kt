@@ -1,21 +1,18 @@
 package app.liftbeats.design
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import java.util.Random
 
 /** A 5 by 7 dot-matrix alphabet. Each row is five bits, left to right. */
 internal object DotFont {
@@ -38,37 +35,23 @@ internal object DotFont {
     fun rows(c: Char): IntArray = glyphs[c.uppercaseChar()] ?: glyphs.getValue('-')
 }
 
-/** Large title text drawn as dots. Screen readers get the plain words. */
+/** Large title text drawn as dots, or as [square] pixels. Screen readers get the plain words. */
 @Composable
-fun DotText(text: String, modifier: Modifier = Modifier, dot: Dp = 4.dp, color: Color = MaterialTheme.colorScheme.onBackground) {
+fun DotText(
+    text: String, modifier: Modifier = Modifier, dot: Dp = 4.dp, color: Color = MaterialTheme.colorScheme.onBackground,
+    square: Boolean = false,
+) {
     val columns = text.length * (DotFont.COLUMNS + 1) - 1
     Canvas(modifier.size(dot * columns, dot * DotFont.ROWS).semantics { contentDescription = text; heading() }) {
         val step = dot.toPx()
         text.forEachIndexed { i, c ->
             DotFont.rows(c).forEachIndexed { y, bits ->
                 for (x in 0 until DotFont.COLUMNS) if ((bits shr (DotFont.COLUMNS - 1 - x)) and 1 == 1) {
-                    drawCircle(color, step * 0.42f, Offset((i * (DotFont.COLUMNS + 1) + x + 0.5f) * step, (y + 0.5f) * step))
+                    val column = i * (DotFont.COLUMNS + 1) + x
+                    if (square) drawRect(color, Offset(column * step, y * step), Size(step * 1.02f, step * 1.02f)) // Overlaps slightly, so no gaps show.
+                    else drawCircle(color, step * 0.42f, Offset((column + 0.5f) * step, (y + 0.5f) * step))
                 }
             }
         }
     }
 }
-
-/** Stand-in cover art: a mirrored dot pattern that is always the same for the same [seed]. */
-@Composable
-fun DotArt(seed: String, modifier: Modifier = Modifier) {
-    val dots = remember(seed) {
-        val random = Random(seed.hashCode().toLong())
-        List(GRID) { FloatArray((GRID + 1) / 2) { if (random.nextFloat() < 0.62f) 0.16f + random.nextFloat() * 0.3f else 0.06f } }
-    }
-    val on = MaterialTheme.colorScheme.primary
-    Canvas(modifier.aspectRatio(1f).background(MaterialTheme.colorScheme.surfaceVariant)) {
-        val step = size.width / (GRID + 2)
-        for (y in 0 until GRID) for (x in 0 until GRID) {
-            val r = dots[y][minOf(x, GRID - 1 - x)]
-            drawCircle(on, step * r, Offset((x + 1.5f) * step, (y + 1.5f) * step), alpha = if (r < 0.1f) 0.35f else 1f)
-        }
-    }
-}
-
-private const val GRID = 9

@@ -178,10 +178,7 @@ private fun Invite(code: String, alone: Boolean, onShare: () -> Unit) {
 fun RoomStrip(state: ConnectState, onOpen: () -> Unit, modifier: Modifier = Modifier) {
     val live = state.micLive
     val scheme = MaterialTheme.colorScheme
-    Surface(
-        modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
-        color = if (live) scheme.error else scheme.surfaceVariant, contentColor = if (live) scheme.onError else scheme.onSurface,
-    ) {
+    StyledSurface(modifier.fillMaxWidth(), fill = scheme.error.takeIf { live }, contentColor = if (live) scheme.onError else scheme.onSurface) {
         Row(
             Modifier.clickable(onClickLabel = "Open room", onClick = onOpen).heightIn(min = 48.dp).padding(horizontal = Space.m, vertical = Space.s),
             verticalAlignment = Alignment.CenterVertically,

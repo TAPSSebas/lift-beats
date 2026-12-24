@@ -3,6 +3,7 @@ package app.liftbeats.spike
 import android.content.Context
 import android.os.Build
 import androidx.core.content.edit
+import app.liftbeats.design.AppStyle
 import app.liftbeats.design.Palette
 import app.liftbeats.design.ThemeMode
 import app.liftbeats.link.GuestSession
@@ -28,6 +29,10 @@ class Store(context: Context) {
     var palette: Palette
         get() = Palette.named(prefs.getString("palette", null))
         set(v) = prefs.edit { putString("palette", v.name) }
+
+    var style: AppStyle
+        get() = AppStyle.named(prefs.getString("style", null))
+        set(v) = prefs.edit { putString("style", v.name) }
 
     var theme: ThemeMode
         get() = ThemeMode.named(prefs.getString("theme", null))

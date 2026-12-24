@@ -14,6 +14,7 @@ An Android app for listening to your own music while talking to friends nearby, 
 - A soundwave bar that moves with your friends' voices
 - Microphone volume, from -20 to +20 dB
 - Music, Connect and Settings screens in dark and light, with five color presets
+- Five app styles that work with every color: Dots, Smooth, Studio, Terminal and Arcade
 
 Two real phones have connected with version 0.2. Longer sessions still need testing. See [the phone test](docs/PHONE_TEST.md) and [the architecture](docs/ARCHITECTURE.md).
 
