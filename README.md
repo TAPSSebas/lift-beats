@@ -1,12 +1,23 @@
-# Lift Beats
+# Lift Beats Pro (beta 0.1)
 
 An Android app for listening to your own music while talking to friends nearby, with no internet, mobile data, accounts or servers.
 
-**Version 1.1.** [Download it here](https://github.com/TAPSSebas/lift-beats/releases/latest) (7 MB). It needs a 64-bit ARM phone with Android 12 or newer.
+This branch is Lift Beats 1.1 plus workout tracking. The normal version, with only music and talking, is on the `main` branch. Both are the same app to your phone: installing one replaces the other and keeps your music lists, settings and workouts.
+
+It needs a 64-bit ARM phone with Android 12 or newer.
 
 Everything below is built and passes automatic tests on a virtual phone. Voice over Bluetooth, earbuds, range and battery life have not been tested on real phones yet.
 
-## What it does
+## Workout tracking
+
+- Make workouts from about 80 common exercises, or add your own
+- Start one in the gym, and enter weight and reps after every set. The numbers of last time are filled in
+- Each set is saved on the phone at once. No internet or Wi-Fi is needed
+- Rest timer, history, records and a progress line for each exercise
+- Kilograms or pounds, and a copy of all your training that you can save and open
+- A leaderboard for friends in the same room, from phone to phone. Off until you turn it on
+
+## What else it does
 
 - Your music on the phone (MP3, WAV, FLAC, AAC, M4A, OGG) by song, album, artist, folder or playlist, with search, queue, shuffle, repeat and lock-screen controls
 - A waveform you can tap or drag to jump to any part of a song, such as the drop
@@ -30,6 +41,8 @@ Everything below is built and passes automatic tests on a virtual phone. Voice o
 Two real phones have connected with version 0.2. Later versions still need that test. See [the phone test](docs/PHONE_TEST.md) and [the architecture](docs/ARCHITECTURE.md).
 
 ## Privacy
+
+Workouts stay on your phone. Only with **Share my numbers** on, friends in your room who use Pro see your name, this week's workouts and total weight, and your estimated maxes for bench, squat and deadlift.
 
 There is no account, server, advertising or tracking. Voice and shared songs go straight from phone to phone and are encrypted. Friends see the name you choose, which starts as your phone's model, so change it if you like. With **Let people nearby ask to join** on, people close by can see that name while your room is open. Addresses are removed from the messages you can share for help.
 

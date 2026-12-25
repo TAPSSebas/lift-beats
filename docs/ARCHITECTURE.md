@@ -202,6 +202,16 @@ Measured on a virtual phone, so real phones will differ:
 
 The voice output stays open during a room. Closing it in silence would save a little energy, but Bluetooth earbuds would then swallow the first half second of what a friend says.
 
+### Workouts (Pro)
+
+`:workout:log` is plain Kotlin: exercises, plans, sets, records, the saved form and the leaderboard messages. `:feature:workout` has the screens. `Trainer` in the app writes `training.json` after every change with `AtomicFile`, so a crash or an empty battery costs at most the set being typed. A file that cannot be read is kept under another name and never written over.
+
+The leaderboard (`Board`) lives only while a room is open. Whoever shares repeats their numbers every five seconds, the host passes them on, and someone who stops disappears after about twenty seconds. Phones with the normal version ignore these messages.
+
+The rest timer uses an alarm that only works while Android keeps the app alive. That is so during music and rooms. Otherwise, with the screen off, the signal can come late or not at all **[test]**.
+
+Pro has the same app ID and version code as 1.1, so either can be installed over the other.
+
 ### Modules
 
 ```

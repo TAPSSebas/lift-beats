@@ -16,6 +16,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -42,19 +43,36 @@ import app.liftbeats.settings.SettingsScreen
 import app.liftbeats.settings.SettingsState
 import app.liftbeats.settings.Stats
 import app.liftbeats.settings.StatsScreen
+import app.liftbeats.train.*
 
 private enum class Tab(val route: String, val label: String, val icon: ImageVector) {
     MUSIC("music", "Music", LiftIcons.Music),
+    TRAIN("train", "Train", LiftIcons.Dumbbell),
     CONNECT("connect", "Connect", LiftIcons.Connect),
     SETTINGS("settings", "Settings", LiftIcons.Settings),
 }
 
+private const val WORKOUT = "train/now"
 private const val GROUP = "music/{group}/{name}"
 private const val PLAYLIST = "playlist/{id}"
 private const val PLAYER = "player"
 private const val QUEUE = "queue"
 private const val STATS = "stats"
 private const val SPOTIFY = "spotify"
+
+/** Only the page in front may lead somewhere, so a page that is already leaving cannot take the next one with it. */
+private fun trainNav(nav: NavHostController, from: NavBackStackEntry) = object : TrainNav {
+    private fun go(route: String) = nav.navigate(route) { launchSingleTop = true }
+    override fun plan(id: Long) = go("train/plan/$id")
+    override fun active() = go(WORKOUT)
+    override fun history() = go("train/history")
+    override fun workout(id: Long) = go("train/done/$id")
+    override fun records() = go("train/records")
+    override fun exercise(id: String) = go("train/exercise/$id")
+    override fun board() = go("train/board")
+    override fun pick(plan: Long?) = go("train/pick/${plan ?: 0}")
+    override fun back() { if (nav.currentBackStackEntry == from) nav.popBackStack() }
+}
 
 private fun NavHostController.openTab(tab: Tab) = navigate(tab.route) {
     popUpTo(graph.findStartDestination().id) { saveState = true }
@@ -67,6 +85,7 @@ fun LiftApp(
     music: MusicState, musicActions: MusicActions, connect: ConnectState, room: ConnectActions, friendLevel: () -> Float,
     settings: SettingsState, options: SettingsActions,
     stats: Stats, today: Long, onClearStats: () -> Unit,
+    train: TrainState, training: TrainActions,
     notice: String?, onNoticeSeen: () -> Unit, linkOpened: Boolean, onLinkAnswer: (Boolean) -> Unit,
 ) {
     val nav = rememberNavController()
@@ -112,6 +131,7 @@ fun LiftApp(
             val bars = @Composable { modifier: Modifier ->
                 Column(modifier.padding(horizontal = Space.m, vertical = Space.xs), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
                     if (connect.active && route != Tab.CONNECT.route) RoomStrip(connect, { nav.openTab(Tab.CONNECT) }, onMute = room::mute)
+                    if (route != WORKOUT && route != Tab.TRAIN.route) WorkoutStrip(train) { nav.openTab(Tab.TRAIN); nav.navigate(WORKOUT) { launchSingleTop = true } }
                     if ((spotifyInFront || music.player.song == null) && music.spotify.title != null) {
                         if (route != SPOTIFY) SpotifyBar(music.spotify, musicActions, openSpotify)
                     }
@@ -121,7 +141,7 @@ fun LiftApp(
             val tabs = @Composable { modifier: Modifier ->
                 NavigationBar(modifier, containerColor = MaterialTheme.colorScheme.background) {
                     Tab.entries.forEach { tab ->
-                        val selected = route == tab.route || (tab == Tab.MUSIC && (route == GROUP || route == PLAYLIST)) || (tab == Tab.SETTINGS && route == STATS)
+                        val selected = route == tab.route || (tab == Tab.MUSIC && (route == GROUP || route == PLAYLIST)) || (tab == Tab.TRAIN && route?.startsWith("train/") == true) || (tab == Tab.SETTINGS && route == STATS)
                         NavigationBarItem(
                             // Tapping Music inside an album goes back to the list.
                             selected, { if (selected) nav.popBackStack(tab.route, false) else nav.openTab(tab) },
@@ -155,6 +175,15 @@ fun LiftApp(
                 composable(Tab.SETTINGS.route) { SettingsScreen(settings, options, onStats = { nav.navigate(STATS) { launchSingleTop = true } }, onSpotify = openSpotify) }
                 composable(STATS) { StatsScreen(stats, today, onClearStats, { nav.popBackStack(STATS, true) }) }
                 composable(SPOTIFY) { SpotifyScreen(music.spotify, musicActions, { nav.popBackStack(SPOTIFY, true) }) }
+                composable(Tab.TRAIN.route) { TrainScreen(train, training, remember { trainNav(nav, it) }) }
+                composable(WORKOUT) { ActiveScreen(train, training, remember { trainNav(nav, it) }) }
+                composable("train/plan/{id}") { PlanScreen(train, it.long("id"), training, remember { trainNav(nav, it) }, Modifier.imePadding()) }
+                composable("train/pick/{id}") { PickScreen(train, it.long("id").takeIf { id -> id != 0L }, training, remember { trainNav(nav, it) }, Modifier.imePadding()) }
+                composable("train/history") { HistoryScreen(train, remember { trainNav(nav, it) }) }
+                composable("train/done/{id}") { WorkoutScreen(train, it.long("id"), training, remember { trainNav(nav, it) }) }
+                composable("train/records") { RecordsScreen(train, remember { trainNav(nav, it) }) }
+                composable("train/exercise/{id}") { ExerciseScreen(train, it.arguments?.getString("id").orEmpty(), remember { trainNav(nav, it) }) }
+                composable("train/board") { BoardScreen(train, training, remember { trainNav(nav, it) }) }
                 composable(PLAYER) {
                     PlayerScreen(music.player, musicActions, { nav.navigate(QUEUE) { launchSingleTop = true } }, { nav.popBackStack(PLAYER, true) })
                 }
@@ -163,6 +192,8 @@ fun LiftApp(
         }
     }
 }
+
+private fun NavBackStackEntry.long(name: String) = arguments?.getString(name)?.toLongOrNull() ?: 0L
 
 /** Leaves the whole screen to the app. Swiping from the edge still shows Android's bars for a moment. */
 @Composable

@@ -34,6 +34,28 @@ class NavigationTest {
         tab("Music"); rule.onNodeWithText("Playlists").assertIsDisplayed()
     }
 
+    @Test fun sharingIsTurnedOnInTheLeaderboardAndOffInSettings() {
+        val trainer = Trainer.get(rule.activity)
+        rule.runOnUiThread { trainer.change { it.copy(sharing = false) } }
+        tab("Train"); rule.onAllNodes(hasScrollToNodeAction())[0].performScrollToNode(hasText("Leaderboard")); rule.onNodeWithText("Leaderboard").performClick()
+        rule.onNodeWithText("Share my numbers").performClick(); rule.waitForIdle()
+        assertEquals(true, trainer.state.value.log.sharing); rule.onNodeWithText("Share my numbers").assertDoesNotExist()
+        tab("Settings"); rule.onNodeWithText("Share my numbers").performScrollTo().performClick(); rule.waitForIdle()
+        assertEquals(false, trainer.state.value.log.sharing)
+        tab("Train"); rule.onNodeWithText("Share my numbers").assertExists() // The leaderboard is still open here.
+    }
+
+    @Test fun sharingIsTurnedOnInTheLeaderboardAndOffInSettings() {
+        val trainer = Trainer.get(rule.activity)
+        rule.runOnUiThread { trainer.change { it.copy(sharing = false) } }
+        fun board() { tab("Train"); rule.onAllNodes(hasScrollToNodeAction())[0].performScrollToNode(hasText("Leaderboard")); rule.onNodeWithText("Leaderboard").performClick() }
+        board(); rule.onNodeWithText("Share my numbers").performClick(); rule.waitForIdle()
+        assertEquals(true, trainer.state.value.log.sharing); rule.onNodeWithText("Share my numbers").assertDoesNotExist()
+        tab("Settings"); rule.onNodeWithText("Share my numbers").performScrollTo().performClick(); rule.waitForIdle()
+        assertEquals(false, trainer.state.value.log.sharing)
+        tab("Train"); rule.onNodeWithText("Share my numbers").assertExists() // The leaderboard is still open here.
+    }
+
     @Test fun microphoneVolumeIsSaved() {
         val old = store.micGainDb
         try {
@@ -49,7 +71,9 @@ class NavigationTest {
 
     @Test fun settingsAreSaved() {
         tab("Settings")
-        rule.onNodeWithText("Light").performClick(); rule.onNodeWithText("Arcade").performScrollTo().performClick(); rule.onNodeWithText("Ocean").performClick()
+        rule.onNodeWithText("Light").performClick()
+        rule.onNodeWithText("Volume boost").performScrollTo() // The styles are in a row of their own, which only scrolls sideways.
+        rule.onNodeWithText("Arcade").performScrollTo().performClick(); rule.onNodeWithText("Ocean").performScrollTo().performClick()
         val lower = rule.onNodeWithText("Lower my music").performScrollTo()
         if (!store.duck.enabled) lower.performClick()
         rule.onNodeWithContentDescription("Lower by").performScrollTo().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { it(20f) }

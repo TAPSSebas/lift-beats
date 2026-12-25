@@ -1,5 +1,6 @@
 package app.liftbeats.spike
 
+import app.liftbeats.train.weekStart
 import app.liftbeats.voice.ButtonTalk
 import app.liftbeats.player.HeadsetButton
 import android.media.session.PlaybackState
@@ -143,6 +144,10 @@ class RoomService : Service() {
     private var job: Job? = null
     private var report: File? = null
     @Volatile private var session: Session? = null
+    /** Friends' numbers. This phone's own are only sent while the user shares them. */
+    val board by lazy {
+        RoomBoard(scope) { Trainer.get(this).state.value.log.let { if (it.sharing) it.score(store.name, weekStart()) else null } }
+    }
 
     private val modeListener = AudioManager.OnModeChangedListener { mode ->
         // Our own earbud link uses MODE_IN_COMMUNICATION, so that one does not mean a phone call.
@@ -247,6 +252,7 @@ class RoomService : Service() {
             s.currentInvite = invite
             _ui.update { it.copy(inviteCode = invite.encode()) }
             hosted = s
+            board.open(true) { data, to -> s.sendApp(data, to) }
             shared.openAsHost({ store.name }, s::guestNames) { to, data, bulk -> s.sendApp(data, to, bulk) }
             coroutineScope {
                 val announcing = launch {
@@ -315,6 +321,7 @@ class RoomService : Service() {
     fun join(invite: Invite) = begin { link ->
         store.lastHost = invite
         // Outlives a lost connection, so the queue goes on where it was.
+        board.open(false) { data, _ -> session?.sendApp(data) }
         shared.openAsGuest { _, data, bulk -> session?.sendApp(data, bulk = bulk) }
         var failures = 0
         var everJoined = false
@@ -509,6 +516,7 @@ class RoomService : Service() {
                 engine = null
                 closeButton()
                 shared.close()
+                board.close()
                 StatsKeeper.get(this@RoomService).saveNow()
                 music.setOutput(null)
                 setFriendsTalking(emptySet())
@@ -542,7 +550,7 @@ class RoomService : Service() {
         override fun onMembers(members: List<Member>) { scope.launch { _ui.update { it.copy(members = members) }; applyFriends(members) } }
         override fun onJoinRequests(requests: List<JoinRequest>) { scope.launch { showRequests(requests) } }
         override fun onVoice(frame: VoiceFrame) { engine?.onVoice(frame) }
-        override fun onApp(from: String?, data: ByteArray) = shared.onMessage(from, data)
+        override fun onApp(from: String?, data: ByteArray) { if (!board.onMessage(from, data)) shared.onMessage(from, data) }
     }
 
     // --- Talking ---

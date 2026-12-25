@@ -32,6 +32,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.HapticFeedbackConstantsCompat
 import androidx.core.view.ViewCompat
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
 import app.liftbeats.connect.ConnectActions
 import app.liftbeats.connect.ConnectState
 import app.liftbeats.connect.FriendSound
@@ -64,8 +65,19 @@ import app.liftbeats.settings.Via
 import app.liftbeats.voice.DuckSettings
 import app.liftbeats.voice.LoudnessSettings
 import app.liftbeats.voice.MicChoice
+import app.liftbeats.train.TrainActions
+import app.liftbeats.train.TrainState
+import app.liftbeats.train.weekStart
+import app.liftbeats.workout.Log
+import app.liftbeats.workout.LogFile
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONException
+import java.io.IOException
+import java.time.LocalDate
 import kotlin.math.roundToInt
 
 /** Android plays its own version of each, follows its touch vibration setting, and picks a substitute on older versions. */
@@ -92,6 +104,8 @@ class MainActivity : ComponentActivity() {
     private val music by lazy { MusicPlayer.get(this) }
     private val spotify by lazy { Spotify.get(this) }
     private val waveform by lazy { Waveform(applicationContext) }
+    private val trainer by lazy { Trainer.get(this) }
+    private var opened by mutableStateOf<Log?>(null)
     private val library by lazy { MusicLibrary.get(this) }
     private var mustOpenSettings by mutableStateOf(false)
     private var name by mutableStateOf("")
@@ -129,6 +143,39 @@ class MainActivity : ComponentActivity() {
     }
 
     private val pickFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree -> tree?.let(library::importFolder) }
+
+    private val saveCopy = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri == null) return@registerForActivityResult
+        val text = LogFile.write(trainer.state.value.log)
+        copying("Saved. The copy holds all your workouts.", "The copy could not be saved. Try another place.") { (contentResolver.openOutputStream(uri, "wt") ?: throw IOException()).use { it.write(text.toByteArray()) } }
+    }
+
+    private val openCopy = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@registerForActivityResult
+        copying(null, "That is not a Lift Beats training copy, or it is damaged. Nothing was changed.") {
+            val log = LogFile.read((contentResolver.openInputStream(uri) ?: throw IOException()).use { it.readBytes() }.decodeToString())
+            runOnUiThread { opened = log }
+        }
+    }
+
+    private fun copying(good: String?, bad: String, work: () -> Unit) {
+        lifecycleScope.launch {
+            notice = withContext(Dispatchers.IO) { try { work(); good } catch (_: IOException) { bad } catch (_: JSONException) { bad } catch (_: SecurityException) { bad } }
+        }
+    }
+
+    private val trainActions = object : TrainActions {
+        override fun change(how: (Log) -> Log) = trainer.change(how)
+        override fun rest(seconds: Int) = trainer.rest(seconds)
+        override fun skipRest() = trainer.skipRest()
+        override fun export() = saveCopy.launch("lift-beats-training-${LocalDate.now()}.json")
+        override fun import() = openCopy.launch(arrayOf("application/json", "application/octet-stream", "text/plain"))
+        override fun useOpened(yes: Boolean) {
+            // A copy never turns sharing on.
+            opened?.takeIf { yes }?.let { o -> trainer.skipRest(); trainer.change { it.let { now -> o.copy(sharing = now.sharing) } } }
+            opened = null
+        }
+    }
 
     private val musicPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         // After a second refusal Android stops asking, and only its Settings can change it.
@@ -206,6 +253,8 @@ class MainActivity : ComponentActivity() {
                 val songs by library.state.collectAsState()
                 val keeper = StatsKeeper.get(this)
                 val stats by keeper.state.collectAsState()
+                val training by trainer.state.collectAsState()
+                val others by s.board.others.collectAsState()
                 val shared by s.shared.state.collectAsState()
                 val lists by library.playlists.collectAsState()
                 val player by music.state.collectAsState()
@@ -218,6 +267,7 @@ class MainActivity : ComponentActivity() {
                         connect = connectState(ui, found, shared), room = roomActions, friendLevel = { s.friendLevel },
                         settings = settingsState(ui, songs, player.boostDb), options = settingsActions,
                         stats = stats, today = keeper.today, onClearStats = keeper::clear,
+                        train = TrainState(training.log, training.restUntil, training.restSec, ui.active, others, training.log.score(name, weekStart()), opened, training.problem), training = trainActions,
                         notice = notice ?: shared.notice ?: player.problem ?: songs.problem,
                         onNoticeSeen = { notice = null; s.shared.clearNotice(); music.clearProblem(); library.clearProblem() },
                         linkOpened = linked != null, onLinkAnswer = { yes ->
@@ -270,7 +320,7 @@ class MainActivity : ComponentActivity() {
         theme = theme, palette = palette, style = style, mic = ui.mic, micGainDb = ui.micGainDb, friendsGainDb = ui.friendsGainDb,
         musicBoostDb = boost, musicBoostRange = MusicPlayer.BOOST, musicAllowed = songs.allowed, folders = songs.folders, loudness = ui.loudness, duck = ui.duck, talkingDb = ui.talkingDb,
         inRoom = ui.active, prefer5Ghz = prefer5Ghz, via = ui.via, batteryLimited = batteryLimited, version = BuildConfig.VERSION_NAME, messages = ui.log, haptics = haptics,
-        voiceFilter = ui.voiceFilter, echoGuard = ui.echoGuard, earbudTalk = ui.earbudTalk,
+        voiceFilter = ui.voiceFilter, echoGuard = ui.echoGuard, earbudTalk = ui.earbudTalk, sharing = trainer.state.value.log.sharing,
     )
 
     /** Phones differ in which of Android's screens they have. */
@@ -368,6 +418,7 @@ class MainActivity : ComponentActivity() {
         override fun setHaptics(on: Boolean) { haptics = on; store.haptics = on }
         override fun setVoiceFilter(on: Boolean) { service?.setVoiceFilter(on) }
         override fun setEchoGuard(on: Boolean) { service?.setEchoGuard(on) }
+        override fun setSharing(on: Boolean) = trainer.change { it.copy(sharing = on) }
         override fun setEarbudTalk(on: Boolean) { service?.setEarbudTalk(on) }
         override fun setVia(via: Via) { service?.setVia(via) }
         override fun openBatterySettings() = open(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))

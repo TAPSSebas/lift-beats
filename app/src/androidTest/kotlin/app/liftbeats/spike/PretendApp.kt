@@ -48,13 +48,16 @@ fun PretendApp(
     mode: ThemeMode, palette: Palette, style: AppStyle, room: ConnectState, music: MusicState = PRETEND_MUSIC,
     musicActions: MusicActions = noActions(), roomActions: ConnectActions = noActions(), level: () -> Float = { 0f },
     stats: app.liftbeats.settings.Stats = app.liftbeats.settings.Stats(),
+    train: app.liftbeats.train.TrainState = app.liftbeats.train.TrainState(),
+    options: SettingsActions = noActions(),
+    training: app.liftbeats.train.TrainActions = noActions(),
 ) = LiftTheme(mode, palette, style) {
     LiftApp(
         music, musicActions, room, roomActions, level,
         SettingsState(
-            mode, palette, style, MicChoice.AUTO, 0, 0, 0, 0..15, true, listOf("Gym"), LoudnessSettings(), DuckSettings(), null, true, false, Via.AUTO, true, "test", emptyList(),
+            mode, palette, style, MicChoice.AUTO, 0, 0, 0, 0..15, true, listOf("Gym"), LoudnessSettings(), DuckSettings(), null, true, false, Via.AUTO, true, "test", emptyList(), sharing = train.log.sharing,
         ),
-        noActions<SettingsActions>(), stats, 20_000, {}, null, {}, false, {},
+        options, stats, 20_000, {}, train, training, null, {}, false, {},
     )
 }
 

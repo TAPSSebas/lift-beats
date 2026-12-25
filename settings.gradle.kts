@@ -8,4 +8,5 @@ dependencyResolutionManagement {
 rootProject.name = "LiftBeats"
 include(":app", ":voice", ":link:session", ":link:jam", ":core:design")
 include(":music:library", ":music:player")
+include(":workout:log", ":feature:workout")
 include(":feature:music", ":feature:connect", ":feature:settings")

@@ -52,6 +52,7 @@ data class SettingsState(
     val voiceFilter: Boolean = true,
     val echoGuard: Boolean = true,
     val earbudTalk: Boolean = false,
+    val sharing: Boolean = false,
 )
 
 interface SettingsActions {
@@ -73,6 +74,7 @@ interface SettingsActions {
     fun setVoiceFilter(on: Boolean)
     fun setEchoGuard(on: Boolean)
     fun setEarbudTalk(on: Boolean)
+    fun setSharing(on: Boolean)
     fun setVia(via: Via)
     fun openBatterySettings()
     fun shareMessages()
@@ -88,6 +90,8 @@ fun SettingsScreen(state: SettingsState, actions: SettingsActions, modifier: Mod
         MediaRow("Your stats", "Talking, rooms and music", onStats, icon = LiftIcons.Stats) { Icon(LiftIcons.Forward, null) }
         MediaRow("Spotify", "Connect and control it", onSpotify, icon = LiftIcons.Music) { Icon(LiftIcons.Forward, null) }
     }
+    SectionTitle("Leaderboard")
+    Panel { SwitchRow("Share my numbers", state.sharing, actions::setSharing, detail = "Friends in your room see your name, this week's training and your best lifts. Turning it off removes you from their lists within half a minute.") }
     SectionTitle("Appearance")
     Panel {
         Choices(ThemeMode.entries, state.theme, { it.label }, actions::setTheme)
