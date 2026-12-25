@@ -47,13 +47,14 @@ val PRETEND_MUSIC = MusicState(
 fun PretendApp(
     mode: ThemeMode, palette: Palette, style: AppStyle, room: ConnectState, music: MusicState = PRETEND_MUSIC,
     musicActions: MusicActions = noActions(), roomActions: ConnectActions = noActions(), level: () -> Float = { 0f },
+    stats: app.liftbeats.settings.Stats = app.liftbeats.settings.Stats(),
 ) = LiftTheme(mode, palette, style) {
     LiftApp(
         music, musicActions, room, roomActions, level,
         SettingsState(
             mode, palette, style, MicChoice.AUTO, 0, 0, 0, 0..15, true, listOf("Gym"), LoudnessSettings(), DuckSettings(), null, true, false, Via.AUTO, true, "test", emptyList(),
         ),
-        noActions<SettingsActions>(), null, {}, false, {},
+        noActions<SettingsActions>(), stats, 20_000, {}, null, {}, false, {},
     )
 }
 

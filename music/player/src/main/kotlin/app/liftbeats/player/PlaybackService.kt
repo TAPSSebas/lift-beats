@@ -20,7 +20,7 @@ class PlaybackService : MediaSessionService() {
         super.onCreate()
         setMediaNotificationProvider(DefaultMediaNotificationProvider(this).apply { setSmallIcon(R.drawable.ic_music_notification) })
         val open = packageManager.getLaunchIntentForPackage(packageName)
-        session = MediaSession.Builder(this, MusicPlayer.get(this).player)
+        session = MediaSession.Builder(this, MusicPlayer.get(this).controls)
             .apply { if (open != null) setSessionActivity(PendingIntent.getActivity(this@PlaybackService, 0, open, PendingIntent.FLAG_IMMUTABLE)) }
             .setBitmapLoader(CacheBitmapLoader(CoverLoader(this)))
             .setCallback(object : MediaSession.Callback {

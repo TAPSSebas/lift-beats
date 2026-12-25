@@ -61,6 +61,15 @@ class HostSession(
         broadcast(plain, except = null)
     }
 
+    override fun sendApp(data: ByteArray, to: String?, bulk: Boolean) {
+        val targets = synchronized(lock) { guests.values.filter { to == null || it.guestId == to } }
+        val plain = byteArrayOf(Wire.APP) + data
+        targets.forEach { transmit(it.channel.seal(Wire.DATA, plain), it.address, bulk) }
+    }
+
+    /** The guests in the room: their lasting id and their name. */
+    fun guestNames(): Map<String, String> = synchronized(lock) { guests.values.associate { it.guestId to it.name } }
+
     override fun close() {
         if (!running) return
         repeat(3) { broadcast(byteArrayOf(Wire.BYE), except = null) }
@@ -154,6 +163,7 @@ class HostSession(
                 listener.onVoice(frame)
                 broadcast(Wire.audio(frame), except = guest)
             }
+            Wire.APP -> listener.onApp(guest.guestId, p.copyOfRange(1, p.size))
             Wire.PING -> Wire.readTime(p)?.let { send(guest, Wire.time(Wire.PONG, it)) }
             Wire.PONG -> Wire.readTime(p)?.let { guest.rttMs = ((System.nanoTime() - it) / 1_000_000).toInt() }
             Wire.STATUS -> if (p.size >= 2) {

@@ -110,6 +110,15 @@ class GroupTest {
         link.close()
     }
 
+    @Test fun `voice overtakes song data on a slow stream`() {
+        val written = CopyOnWriteArrayList<Int>()
+        val slow = object : java.io.OutputStream() { override fun write(b: Int) {}
+            override fun write(b: ByteArray, off: Int, len: Int) { Thread.sleep(30); written += b[off + 2].toInt() } }
+        val link = StreamLink(PipedInputStream(PipedOutputStream()), slow) {}
+        repeat(40) { link.sendBulk(byteArrayOf(1), StreamLink.PEER) }; Thread.sleep(50); link.send(byteArrayOf(2), StreamLink.PEER)
+        until("voice arrives") { 2 in written }; assertTrue("$written", written.indexOf(2) <= 3); until("songs go on") { written.size > 8 }; link.close()
+    }
+
     @Test fun `a stream with nonsense closes`() {
         val a = PipedInputStream(); val out = PipedOutputStream(a); val link = StreamLink(a, java.io.ByteArrayOutputStream()) {}
         out.write(byteArrayOf(-1, -1, 0, 0)); out.flush()

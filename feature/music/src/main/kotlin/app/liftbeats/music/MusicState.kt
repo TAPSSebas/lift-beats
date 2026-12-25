@@ -3,6 +3,7 @@ package app.liftbeats.music
 import android.graphics.Bitmap
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
@@ -13,8 +14,14 @@ import app.liftbeats.library.Playlists
 import app.liftbeats.library.Song
 import app.liftbeats.player.PlayerState
 import app.liftbeats.player.Repeat
+import app.liftbeats.player.SpotifyState
 
-data class MusicState(val library: LibraryState, val playlists: Playlists, val player: PlayerState, val mustOpenSettings: Boolean = false)
+data class MusicState(
+    val library: LibraryState, val playlists: Playlists, val player: PlayerState, val mustOpenSettings: Boolean = false,
+    val spotify: SpotifyState = SpotifyState(),
+    /** Songs can be shared with friends now. */
+    val inRoom: Boolean = false,
+)
 
 interface MusicActions {
     fun allowMusic()
@@ -37,7 +44,18 @@ interface MusicActions {
     fun playAt(index: Int)
     fun removeFromQueue(index: Int)
     fun moveInQueue(index: Int, by: Int)
+    /** Adds songs to the queue that the whole room hears. */
+    fun playForEveryone(songs: List<Song>)
+    fun clearSharedQueue()
     fun changePlaylists(change: (Playlists) -> Playlists)
+    fun connectSpotify()
+    fun openAppInfo()
+    fun openSpotify()
+    fun spotifyPlayPause()
+    fun spotifyNext()
+    fun spotifyPrevious()
+    fun spotifyPositionMs(): Long
+    fun spotifySeek(ms: Long)
 }
 
 /** Loads the cover stored in a song. The app supplies it, so that screens do no file work. */
@@ -50,6 +68,6 @@ fun SongArt(song: Song, modifier: Modifier = Modifier, pixels: Int = 160) {
     val cover by produceState<Bitmap?>(null, song.id, pixels) { value = null; value = load(song.id, pixels) }
     Crossfade(cover, modifier, label = "cover") { bitmap ->
         if (bitmap == null) CoverArt(if (song.album == Song.UNKNOWN_ALBUM) song.title else song.album)
-        else Image(remember(bitmap) { bitmap.asImageBitmap() }, null, contentScale = ContentScale.Crop)
+        else Image(remember(bitmap) { bitmap.asImageBitmap() }, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
     }
 }

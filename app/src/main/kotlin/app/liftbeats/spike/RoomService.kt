@@ -39,10 +39,12 @@ import app.liftbeats.link.SessionState
 import app.liftbeats.link.VoiceFrame
 import app.liftbeats.link.hostSocket
 import app.liftbeats.player.MusicPlayer
+import app.liftbeats.player.Spotify
 import app.liftbeats.voice.DuckSettings
 import app.liftbeats.voice.LoudnessMeter
 import app.liftbeats.voice.LoudnessSettings
 import app.liftbeats.voice.MicChoice
+import app.liftbeats.voice.Talk
 import app.liftbeats.voice.VoiceEngine
 import app.liftbeats.voice.VoiceStats
 import kotlinx.coroutines.CancellationException
@@ -111,6 +113,8 @@ class RoomService : Service() {
 
     private lateinit var store: Store
     private lateinit var music: MusicPlayer
+    private lateinit var spotify: Spotify
+    lateinit var shared: SharedQueue; private set
     private val meter = LoudnessMeter()
     private lateinit var audio: AudioManager
     private lateinit var wake: PowerManager.WakeLock
@@ -153,10 +157,15 @@ class RoomService : Service() {
         audio = getSystemService(AudioManager::class.java)
         audio.addOnModeChangedListener(mainExecutor, modeListener)
         wake = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "liftbeats:session")
+            .apply { setReferenceCounted(false) } // One release must be enough, however often it was renewed.
         wifiLock = getSystemService(WifiManager::class.java)
             .createWifiLock(WifiManager.WIFI_MODE_FULL_LOW_LATENCY, "liftbeats:session")
         music = MusicPlayer.get(this)
-        scope.launch { music.state.map { it.playing }.distinctUntilChanged().collect { engine?.musicPlaying = it } }
+        spotify = Spotify.get(this).also { it.refresh() }
+        shared = SharedQueue(this, scope, music)
+        scope.launch {
+            combine(music.state, spotify.state) { _, _ -> anyMusic() }.distinctUntilChanged().collect { engine?.musicPlaying = it; applyDuck() }
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -225,6 +234,7 @@ class RoomService : Service() {
             s.currentInvite = invite
             _ui.update { it.copy(inviteCode = invite.encode()) }
             hosted = s
+            shared.openAsHost({ store.name }, s::guestNames) { to, data, bulk -> s.sendApp(data, to, bulk) }
             coroutineScope {
                 val announcing = launch {
                     // Repeated because the public tag changes every hour.
@@ -291,6 +301,8 @@ class RoomService : Service() {
 
     fun join(invite: Invite) = begin { link ->
         store.lastHost = invite
+        // Outlives a lost connection, so the queue goes on where it was.
+        shared.openAsGuest { _, data, bulk -> session?.sendApp(data, bulk = bulk) }
         var failures = 0
         var everJoined = false
         var skipLan = false
@@ -449,6 +461,7 @@ class RoomService : Service() {
             }
             try {
                 startReport()
+                awakeUntil = 0
                 wake.acquire(WAKE_MS)
                 val l = WifiDirectLink(this@RoomService, ::log, ::status, store.prefer5Ghz).also { link = it }
                 log(l.describe())
@@ -460,7 +473,7 @@ class RoomService : Service() {
                     // Music must follow the earbuds onto the call-style link, or it could jump to the loudspeaker.
                     onRoute = { device -> scope.launch { music.setOutput(device) } },
                     meter = meter,
-                ).also { it.micChoice = store.mic; it.micGainDb = store.micGainDb; it.friendsGainDb = store.friendsGainDb; it.musicPlaying = music.state.value.playing; it.start() }
+                ).also { it.micChoice = store.mic; it.micGainDb = store.micGainDb; it.friendsGainDb = store.friendsGainDb; it.musicPlaying = anyMusic(); it.start() }
                 applyTalk()
                 block(l)
             } catch (e: LinkException) {
@@ -478,6 +491,8 @@ class RoomService : Service() {
                 levels.cancel()
                 engine?.stop()
                 engine = null
+                shared.close()
+                StatsKeeper.get(this@RoomService).saveNow()
                 music.setOutput(null)
                 setFriendsTalking(emptySet())
                 // Leaving cancels this coroutine, so anything that waits must be protected or the rest is skipped.
@@ -487,7 +502,7 @@ class RoomService : Service() {
                 if (wifiLock.isHeld) wifiLock.release()
                 if (wake.isHeld) wake.release()
                 _ui.update {
-                    it.copy(active = false, status = ended, members = emptyList(), inviteCode = null, talkingDb = null, openMic = false, holding = false, hosting = false, requests = emptyList())
+                    it.copy(active = false, status = withoutAddresses(ended), members = emptyList(), inviteCode = null, talkingDb = null, openMic = false, holding = false, hosting = false, requests = emptyList())
                 }
                 stopIfIdle()
             }
@@ -507,9 +522,10 @@ class RoomService : Service() {
             }
             if (state == SessionState.CLOSED) closed.complete(reason)
         }
-        override fun onMembers(members: List<Member>) { _ui.update { it.copy(members = members) }; applyFriends(members) }
+        override fun onMembers(members: List<Member>) { scope.launch { _ui.update { it.copy(members = members) }; applyFriends(members) } }
         override fun onJoinRequests(requests: List<JoinRequest>) { scope.launch { showRequests(requests) } }
         override fun onVoice(frame: VoiceFrame) { engine?.onVoice(frame) }
+        override fun onApp(from: String?, data: ByteArray) = shared.onMessage(from, data)
     }
 
     // --- Talking ---
@@ -577,11 +593,14 @@ class RoomService : Service() {
         applyDuck() // Heard at once, even if a friend is talking right now.
     }
 
+    private fun anyMusic() = music.state.value.playing || spotify.state.value.playing
+
     private fun applyDuck() {
         with(_ui.value) {
             // On the loudspeaker the microphone would pick up the music and send it to friends.
             val spills = holding && micLive && engine?.stats()?.outputType == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
             music.setDuck(if (friendTalking || spills) duck.volume else 1f)
+            spotify.lower(duck.enabled && (friendTalking || spills))
         }
     }
 
@@ -594,6 +613,7 @@ class RoomService : Service() {
     // --- Evidence for the test ---
 
     private fun startReport() {
+        if (!BuildConfig.DEBUG) return // Only test versions keep a file of measurements.
         val dir = File(getExternalFilesDir(null), "reports").apply { mkdirs() }
         dir.listFiles()?.sortedBy { it.name }?.dropLast(KEEP_REPORTS)?.forEach { it.delete() }
         val stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"))
@@ -605,15 +625,22 @@ class RoomService : Service() {
     private suspend fun reportLoop() {
         val power = getSystemService(PowerManager::class.java)
         val started = System.nanoTime()
+        val keeper = StatsKeeper.get(this)
+        keeper.roomOpened()
+        var last = started / 1_000_000
         while (true) {
             delay(1_000)
             val stats = engine?.stats()
+            val now = System.nanoTime() / 1_000_000
+            keeper.inRoom(now - last, engine?.tally?.take() ?: Talk(), if (_ui.value.friendTalking) now - last else 0)
+            last = now
             _ui.update { it.copy(stats = stats, elapsedSec = (System.nanoTime() - started) / 1_000_000_000) }
             val u = _ui.value
+            if (report == null) { keepAwake(u.elapsedSec); continue }
             val row = listOf(
                 LocalTime.now().format(CLOCK), u.elapsedSec, u.status, u.members.size,
                 u.members.mapNotNull { it.rttMs }.maxOrNull() ?: "", stats?.framesPlayed ?: 0, stats?.framesLost ?: 0,
-                stats?.bufferMs ?: 0, outputName(stats?.outputType), music.state.value.playing, u.openMic || u.holding,
+                stats?.bufferMs ?: 0, outputName(stats?.outputType), anyMusic(), u.openMic || u.holding,
                 micName(stats?.micType),
                 meter.levelDb ?: "",
                 power.isInteractive, u.drops,
@@ -621,28 +648,32 @@ class RoomService : Service() {
             rows.append(row).append('\n')
             // Written in batches, so the storage can sleep in between.
             if (u.elapsedSec % 15 == 0L) { write(rows.toString()); rows.clear() }
-            if (u.elapsedSec % 3600 == 0L && u.elapsedSec > 0) wake.acquire(WAKE_MS)
+            keepAwake(u.elapsedSec)
         }
     }
+
+    private var awakeUntil = 0L
+    private fun keepAwake(sec: Long) { if (sec >= awakeUntil) { awakeUntil = sec + 3600; wake.acquire(WAKE_MS) } }
 
     private suspend fun write(text: String) {
         val f = report ?: return
         withContext(Dispatchers.IO) { runCatching { f.appendText(text) } }
     }
 
-    private fun status(text: String) { _ui.update { it.copy(status = text) } }
+    private fun status(text: String) { _ui.update { it.copy(status = withoutAddresses(text)) } }
 
     private fun log(text: String) {
-        val line = "${LocalTime.now().format(CLOCK)}  $text"
-        _ui.update { it.copy(log = (it.log + line).takeLast(30)) }
-        scope.launch { write("# $line\n") }
+        val line = "${LocalTime.now().format(CLOCK)}  ${withoutAddresses(text)}"
+        scope.launch { _ui.update { it.copy(log = (it.log + line).takeLast(30)) }; write("# $line\n") }
     }
 
     override fun onDestroy() {
         nearby.stopLooking()
         audio.removeOnModeChangedListener(modeListener)
+        shared.close()
         scope.cancel()
         music.setDuck(1f)
+        spotify.lower(false)
         music.setOutput(null)
         super.onDestroy()
     }

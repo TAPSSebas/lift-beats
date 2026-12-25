@@ -14,6 +14,7 @@ import java.net.SocketTimeoutException
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
@@ -25,6 +26,8 @@ interface PacketLink : Closeable {
     /** Waits up to [timeoutMs]. Null means nothing arrived. Throws when the link has gone for good. */
     fun receive(timeoutMs: Int): Packet?
     fun send(data: ByteArray, to: Any)
+    /** For large transfers, which must never hold up voice. */
+    fun sendBulk(data: ByteArray, to: Any) = send(data, to)
     /** False once the link can never work again. */
     val open: Boolean
 }
@@ -72,6 +75,8 @@ fun hostSocket(port: Int): DatagramSocket =
 class StreamLink(input: InputStream, output: OutputStream, private val closeStream: () -> Unit) : PacketLink {
     private val inbox = ArrayBlockingQueue<Packet>(MAX_WAITING * 4)
     private val outbox = ArrayBlockingQueue<ByteArray>(MAX_WAITING)
+    private val bulk = ArrayBlockingQueue<ByteArray>(MAX_BULK)
+    private val waiting = Semaphore(0)
     @Volatile override var open = true; private set
 
     init {
@@ -93,7 +98,8 @@ class StreamLink(input: InputStream, output: OutputStream, private val closeStre
             try {
                 val d = DataOutputStream(output.buffered(Wire.MAX_PACKET + 2))
                 while (open) {
-                    val data = outbox.poll(200, TimeUnit.MILLISECONDS) ?: continue
+                    if (!waiting.tryAcquire(200, TimeUnit.MILLISECONDS)) continue
+                    val data = outbox.poll() ?: bulk.poll() ?: continue
                     d.writeShort(data.size)
                     d.write(data)
                     d.flush()
@@ -111,7 +117,10 @@ class StreamLink(input: InputStream, output: OutputStream, private val closeStre
     override fun send(data: ByteArray, to: Any) {
         if (!open) return
         while (!outbox.offer(data)) outbox.poll()
+        waiting.release()
     }
+
+    override fun sendBulk(data: ByteArray, to: Any) { if (open && bulk.offer(data)) waiting.release() }
 
     override fun close() {
         if (!open) return
@@ -122,6 +131,7 @@ class StreamLink(input: InputStream, output: OutputStream, private val closeStre
     }
 
     companion object {
+        private const val MAX_BULK = 16
         const val MAX_WAITING = 12 // About a quarter of a second of one voice.
         /** A stream has exactly one other end. */
         val PEER = Any()
@@ -151,5 +161,6 @@ class MultiLink : PacketLink {
 
     override fun receive(timeoutMs: Int): Packet? = inbox.poll(timeoutMs.toLong(), TimeUnit.MILLISECONDS)
     override fun send(data: ByteArray, to: Any) { (to as Route).link.send(data, to.peer) }
+    override fun sendBulk(data: ByteArray, to: Any) { (to as Route).link.sendBulk(data, to.peer) }
     override fun close() { open = false; links.forEach { it.close() } }
 }

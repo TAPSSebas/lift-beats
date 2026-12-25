@@ -35,6 +35,6 @@ abstract class LinkSession(protected val link: PacketLink, protected val listene
     protected abstract fun onPacket(data: ByteArray, length: Int, from: Any)
     protected abstract fun onTick(now: Long)
     protected open fun onLinkGone() { Thread.sleep(50) }
-    protected fun transmit(data: ByteArray, to: Any) = link.send(data, to)
+    protected fun transmit(data: ByteArray, to: Any, bulk: Boolean = false) = if (bulk) link.sendBulk(data, to) else link.send(data, to)
     protected fun stopWorker() { running = false }
 }

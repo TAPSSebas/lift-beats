@@ -160,12 +160,13 @@ class SessionTest {
 
     @Test fun `channel accepts reordering but rejects replay tampering and very old packets`() {
         val (tx, rx) = channels()
-        val p = List(100) { tx.seal(Wire.DATA, byteArrayOf(it.toByte())) }
+        val w = SecureChannel.WINDOW; val p = List(w + 50) { tx.seal(Wire.DATA, byteArrayOf(it.toByte())) }
         assertNotNull(rx.open(p[5], p[5].size)); assertNotNull(rx.open(p[3], p[3].size))
         assertNull(rx.open(p[3], p[3].size)); assertNull(rx.open(p[5], p[5].size))
         val bad = p[6].copyOf().also { it[it.size - 1] = (it[it.size - 1] + 1).toByte() }
         assertNull(rx.open(bad, bad.size)); assertNotNull(rx.open(p[6], p[6].size))
-        assertNotNull(rx.open(p[99], p[99].size)); assertNull(rx.open(p[7], p[7].size)); assertNotNull(rx.open(p[36], p[36].size))
+        val last = w + 49; assertNotNull(rx.open(p[last], p[last].size)); assertNull(rx.open(p[7], p[7].size))
+        assertNull("just too old", rx.open(p[49], p[49].size)); assertNotNull("just in time", rx.open(p[50], p[50].size)); assertNull(rx.open(p[50], p[50].size))
         assertNull(rx.open(byteArrayOf(3, 0), 2))
     }
 

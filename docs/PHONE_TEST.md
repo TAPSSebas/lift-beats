@@ -1,8 +1,10 @@
-# Two-phone test (step 1.5)
+# Two-phone test
 
-This checks the risky parts on the real Nothing Phone (1) and Phone (4b) before the full app is built.
+This checks what a virtual phone cannot, on a Nothing Phone (1) and Phone (4b).
 
 ## Install
+
+The simplest way is to open the [latest release](https://github.com/TAPSSebas/lift-beats/releases/latest) on each phone and install the APK. To install a test build that also writes measurements:
 
 1. On each phone, open Settings > About phone and tap the build number seven times. Then turn on **USB debugging** in Developer options.
 2. Connect the phone by USB and accept the prompt on its screen.
@@ -35,6 +37,19 @@ Then swap: phone B creates and phone A joins.
 | Receive a phone call (airplane mode off) | Music and microphone pause, your friend sees "On a phone call", and both return |
 | Open microphone, then stay silent | Your friend's music returns to full volume |
 | Tap a friend's name in the room | Their own volume and mute appear |
+
+## Shared queue (from 1.0)
+
+1. In a room, phone A opens the menu next to a song that phone B does not have, and taps **Play for everyone**.
+2. Phone B should start playing it too, at the same moment. Put one earbud of each phone in your ears and listen for an echo.
+3. Phone B adds a song that phone A does not have. Pause, skip and drag the waveform on either phone: both should follow.
+4. Do it again with Bluetooth earbuds. Each brand adds its own delay, so a small difference is expected.
+5. Turn **Play along** off on one phone: that phone keeps its own music.
+6. Repeat with **Connection** set to **Bluetooth**. Songs then take much longer to arrive.
+
+## Stats (from 1.0)
+
+Talk, play a song for at least 30 seconds and leave the room. Then open **Settings > Your stats**. The average level only appears while **Beep when I talk too loud** is on.
 
 ## Joining with a link
 
@@ -75,6 +90,13 @@ This has never run on real phones, because a virtual phone has nobody to connect
 
 While a friend talks, the line at the top of the app should become moving waves: higher when they talk louder, flat again when they stop. It needs a second phone; your own voice does not move it.
 
+## Spotify (from 0.8)
+
+1. In Music, open **Spotify** and tap **Turn on access**. If Android says it is restricted, follow the steps on that screen.
+2. Play a song in Spotify and return. The title should appear, and pause and skip should work.
+3. In a room, have a friend talk. Note whether Spotify gets quieter, pauses, or does not react, and whether it recovers.
+4. Talk yourself with Bluetooth earbuds in. Spotify should keep its quality.
+
 ## Volume settings
 
 - **Lower my music**: with music playing, have a friend talk. Try 10 dB, 20 dB and off. The change is heard at once.
@@ -83,7 +105,7 @@ While a friend talks, the line at the top of the app should become moving waves:
 
 ## Getting the results back
 
-Each session writes a report with delay, loss, output type and drops. With the phone connected:
+Test builds write a report for each session with delay, loss, output type and drops. With the phone connected:
 
 ```bash
 ~/Library/Android/sdk/platform-tools/adb pull /sdcard/Android/data/app.liftbeats.spike/files/reports reports
@@ -101,3 +123,4 @@ Each session writes a report with delay, loss, output type and drops. With the p
 | Finds the room nearby, codes match | not tested | not tested |
 | Bluetooth only: works, delay, stutter with earbuds | not tested | not tested |
 | Music keeps its quality while talking (Automatic) | not tested | not tested |
+| Shared queue plays at the same moment | not tested | not tested |

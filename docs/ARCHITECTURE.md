@@ -145,6 +145,47 @@ Flutter and React Native were rejected: the difficult parts would all be native 
 
 MP3, WAV, FLAC, AAC, M4A (AAC) and OGG are covered by Media3 and Android's decoders. M4A files containing Apple Lossless may not play, and will show an error that says so.
 
+### Spotify
+
+Lift Beats controls the installed Spotify app through Android's media sessions. It does not play Spotify's songs itself.
+
+- **Why not Spotify's own developer tools:** since [February 2026](https://developer.spotify.com/blog/2026-02-06-update-on-developer-access-and-platform-security) a new app is limited to five registered users and its developer needs Premium.
+- **Permission:** Android requires [notification access](https://developer.android.com/reference/android/media/session/MediaSessionManager) for this. The service behind it is empty, and its manifest turns off delivery of every notification type. Apps installed from a file may first need **Allow restricted settings** in App info.
+- **Lowering:** while a friend talks, the app asks Android for ducking focus. Android or Spotify decides how much quieter it gets, or may pause it **[test]**. The dB setting and music boost cannot reach Spotify's sound.
+- **Microphone:** Spotify counts as music, so the Automatic choice protects its quality too. With the choice set to Earbuds, Spotify's sound may move to another output while talking, because only Spotify can route it **[test]**.
+
+### Shared queue
+
+Everyone in a room can add songs, and all phones play the same one at the same moment. `link:jam` holds the logic and knows nothing about Android.
+
+- **One queue:** the host owns it. Guests send commands, repeated until the host answers, so a lost packet never loses a button press.
+- **Songs:** each file is named by its SHA-256, so a damaged copy is noticed and a song is sent only once. Files travel inside the encrypted room connection in small parts, and voice always goes first. Copies are deleted when the room closes.
+- **Start:** a song starts once every listening phone has it, or after 25 seconds.
+- **Same moment:** each phone measures the difference between its clock and the host's from the quickest round trip. It corrects small errors by playing up to 4% faster or slower, and larger ones with a jump. Bluetooth earbuds add a delay the app cannot measure **[test]**.
+- **Your own queue** waits, and returns paused when the shared one ends or the room closes.
+- **Limits:** Spotify songs cannot be shared, because the app never has their files. Over Bluetooth a song can take minutes to arrive. Every phone needs version 1.0 or newer.
+
+### Scrubbing
+
+The player draws the loudness of the whole song in 120 bars, so a drop is visible. It decodes a short piece for each bar, once per song, and keeps the result in the cache. Moving the finger away from the bar while dragging makes it more precise.
+
+### Stats
+
+Counted per day for 90 days, then added to one total, in a file of a few kilobytes. It is excluded from backups and never sent. Talking time comes from the voice detector, so an open microphone in silence does not count. The average level needs the loudness meter, because the normal voice mode evens out loud and quiet talking.
+
+### Size and energy (version 1.0)
+
+Measured on a virtual phone, so real phones will differ:
+
+| | |
+|---|---|
+| Download | 6.6 MB (the unshrunken test builds are about 45 MB) |
+| Memory while hosting a room and playing a shared song | 57 MB |
+| Processor, open room with nobody talking, screen off | about 1% of one core |
+| Processor, no room and no music | about 0% |
+
+The voice output stays open during a room. Closing it in silence would save a little energy, but Bluetooth earbuds would then swallow the first half second of what a friend says.
+
 ### Modules
 
 ```
@@ -152,6 +193,7 @@ app             navigation, room service, Wi-Fi Direct, nearby search, Bluetooth
 core:design     theme and reusable components
 music:library   scanning, folders, artwork, playlists
 music:player    playback, queue, lock-screen session
+link:jam        shared queue, song transfer, common clock
 link:session    encryption, pairing, members, relay, reconnect, packet links
 voice           capture, codec, silence gate, jitter buffer, mixing, microphone choice
 feature:music / feature:connect / feature:settings
@@ -202,6 +244,10 @@ Built, and tested automatically:
 - **7:** five simulated phones talking at once for 20 seconds with 3% loss and up to 40 ms of uneven delay per hop.
 
 Only real phones can show: anything over Bluetooth, earbuds, range, real delay, battery life, and long sessions with the screen off. [The phone test](PHONE_TEST.md) covers these.
+
+### Status of version 1.0
+
+Added and tested automatically: the shared queue in both directions, as host and as guest, in the real app; scrubbing; stats; joining through a link; and a friend closing the room. The shrunken release build was also used by hand: updating from 0.7, hosting for a second person on a computer, playing with the screen off, and opening the scanner.
 
 Step 1.5 must answer:
 

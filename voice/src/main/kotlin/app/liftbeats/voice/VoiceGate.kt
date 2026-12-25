@@ -14,6 +14,9 @@ class VoiceGate {
     private var hang = 0
     private var loudFrames = 0
 
+    /** Whether the last frame itself was a voice, without the time the gate stays open after it. */
+    val loud get() = loudFrames > 0
+
     /** Call once per frame. */
     fun isOpen(pcm: ShortArray): Boolean {
         var sum = 0.0
@@ -33,7 +36,7 @@ class VoiceGate {
     companion object {
         /** Frames kept from before the gate opened, so the first sound of a word is not lost. */
         const val LEAD_FRAMES = 3
-        private const val HANG_FRAMES = 30 // 0.6 seconds: longer than the pauses inside a sentence.
+        internal const val HANG_FRAMES = 30 // 0.6 seconds: longer than the pauses inside a sentence.
         private const val MARGIN_DB = 9.0
         private const val MIN_DB = -58.0
         private const val RISE_DB = 0.02 // Per frame: 1 dB a second.

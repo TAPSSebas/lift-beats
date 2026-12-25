@@ -1,6 +1,7 @@
 package app.liftbeats.spike
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -28,6 +29,7 @@ import app.liftbeats.connect.ConnectActions
 import app.liftbeats.connect.ConnectState
 import app.liftbeats.connect.FriendSound
 import app.liftbeats.connect.NearbyRoom
+import app.liftbeats.connect.SharedMusic
 import app.liftbeats.settings.Via
 import androidx.lifecycle.Lifecycle
 import app.liftbeats.design.AppStyle
@@ -41,10 +43,13 @@ import app.liftbeats.library.MusicLibrary
 import app.liftbeats.library.Playlists
 import app.liftbeats.library.Song
 import app.liftbeats.music.LocalArtwork
+import app.liftbeats.music.LocalWaveform
+import app.liftbeats.player.Waveform
 import app.liftbeats.music.MusicActions
 import app.liftbeats.music.MusicState
 import app.liftbeats.player.MusicPlayer
 import app.liftbeats.player.Repeat
+import app.liftbeats.player.Spotify
 import app.liftbeats.settings.SettingsActions
 import app.liftbeats.settings.SettingsState
 import app.liftbeats.voice.DuckSettings
@@ -65,6 +70,8 @@ class MainActivity : ComponentActivity() {
     private var palette by mutableStateOf(Palette.MONO)
     private var style by mutableStateOf(AppStyle.SMOOTH)
     private val music by lazy { MusicPlayer.get(this) }
+    private val spotify by lazy { Spotify.get(this) }
+    private val waveform by lazy { Waveform(applicationContext) }
     private val library by lazy { MusicLibrary.get(this) }
     private var mustOpenSettings by mutableStateOf(false)
     private var name by mutableStateOf("")
@@ -91,7 +98,7 @@ class MainActivity : ComponentActivity() {
         val next = afterPermission
         afterPermission = null
         if (missing().isEmpty()) next?.invoke()
-        else notice = "Lift Beats needs Microphone and Nearby devices to work. Allow them in Android Settings, under Apps."
+        else notice = "Lift Beats needs Microphone and ${if (Build.VERSION.SDK_INT >= 33) "Nearby devices" else "Nearby devices, and precise Location,"} to work. Allow them in Android Settings, under Apps."
     }
 
     private val scan = registerForActivityResult(ScanContract()) { result ->
@@ -149,7 +156,7 @@ class MainActivity : ComponentActivity() {
     private fun shareInvite(invite: Invite) {
         val text = "Join my Lift Beats room: ${InviteLink.of(invite)}"
         val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
-        startActivity(Intent.createChooser(send, "Send invite"))
+        open(Intent.createChooser(send, "Send invite"))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -175,15 +182,20 @@ class MainActivity : ComponentActivity() {
                 val ui by s.ui.collectAsState()
                 val found by s.nearby.rooms.collectAsState()
                 val songs by library.state.collectAsState()
+                val keeper = StatsKeeper.get(this)
+                val stats by keeper.state.collectAsState()
+                val shared by s.shared.state.collectAsState()
                 val lists by library.playlists.collectAsState()
                 val player by music.state.collectAsState()
-                CompositionLocalProvider(LocalArtwork provides library::artwork) {
+                val streaming by spotify.state.collectAsState()
+                CompositionLocalProvider(LocalArtwork provides library::artwork, LocalWaveform provides waveform::of) {
                     LiftApp(
-                        music = MusicState(songs, lists, player, mustOpenSettings), musicActions = musicActions,
-                        connect = connectState(ui, found), room = roomActions, friendLevel = { s.friendLevel },
+                        music = MusicState(songs, lists, player, mustOpenSettings, streaming, inRoom = ui.active), musicActions = musicActions,
+                        connect = connectState(ui, found, shared), room = roomActions, friendLevel = { s.friendLevel },
                         settings = settingsState(ui, songs, player.boostDb), options = settingsActions,
-                        notice = notice ?: player.problem ?: songs.problem,
-                        onNoticeSeen = { notice = null; music.clearProblem(); library.clearProblem() },
+                        stats = stats, today = keeper.today, onClearStats = keeper::clear,
+                        notice = notice ?: shared.notice ?: player.problem ?: songs.problem,
+                        onNoticeSeen = { notice = null; s.shared.clearNotice(); music.clearProblem(); library.clearProblem() },
                         linkOpened = linked != null, onLinkAnswer = { yes ->
                             val invite = linked
                             linked = null
@@ -195,11 +207,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onStop() { service?.visible = false; super.onStop() }
+    override fun onStop() { service?.visible = false; StatsKeeper.get(this).saveNow(); super.onStop() }
 
     override fun onStart() {
         super.onStart()
         service?.visible = true
+        spotify.refresh()
         batteryLimited = !getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
         // The permission may have been changed in Android's Settings meanwhile.
         if (library.allowed() != library.state.value.allowed) { mustOpenSettings = false; library.refresh() }
@@ -207,7 +220,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() { unbindService(connection); super.onDestroy() }
 
-    private fun connectState(ui: UiState, found: List<FoundRoom>) = ConnectState(
+    private fun connectState(ui: UiState, found: List<FoundRoom>, shared: SharedState) = ConnectState(
         name = name, status = ui.status, active = ui.active, canRejoin = !ui.active && store.lastHost != null,
         inviteCode = ui.inviteCode, members = ui.members, onCall = ui.onCall, openMic = ui.openMic, holding = ui.holding,
         friendTalking = ui.friendTalking, muted = ui.muted, hosting = ui.hosting, talking = ui.talking, friends = ui.friends,
@@ -218,6 +231,10 @@ class MainActivity : ComponentActivity() {
         },
         delayMs = ui.members.mapNotNull { it.rttMs }.maxOrNull()?.let { it / 2 + (ui.stats?.bufferMs ?: 0) + AUDIO_PATH_MS }, elapsedSec = ui.elapsedSec, drops = ui.drops,
         lostPercent = ui.stats?.let { val total = it.framesPlayed + it.framesLost; if (total == 0L) null else it.framesLost * 100.0 / total },
+        shared = SharedMusic(
+            shared.listening, shared.view.current?.song?.title, songs = shared.view.items.size, preparing = shared.adding > 0,
+            detail = shared.view.current?.let { "Song ${shared.view.index + 1} of ${shared.view.items.size}, added by ${service?.shared?.adder(it)}" } ?: "",
+        ),
         microphone = RoomService.micName(ui.stats?.micType), output = RoomService.outputName(ui.stats?.outputType),
     )
 
@@ -227,8 +244,15 @@ class MainActivity : ComponentActivity() {
         inRoom = ui.active, prefer5Ghz = prefer5Ghz, via = ui.via, batteryLimited = batteryLimited, version = BuildConfig.VERSION_NAME, messages = ui.log,
     )
 
+    /** Phones differ in which of Android's screens they have. */
+    private fun open(intent: Intent) = orNotice { startActivity(intent) }
+
+    private fun orNotice(go: () -> Unit) = try { go() } catch (_: ActivityNotFoundException) { notice = "This phone does not have that screen." }
+
+    private fun appInfo() = open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+
     private fun allowMusicAccess() {
-        if (mustOpenSettings) startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+        if (mustOpenSettings) appInfo()
         else musicPermission.launch(MusicLibrary.PERMISSION)
     }
 
@@ -236,7 +260,7 @@ class MainActivity : ComponentActivity() {
 
     private val musicActions = object : MusicActions {
         override fun allowMusic() = allowMusicAccess()
-        override fun addFolder() = pickFolder.launch(null)
+        override fun addFolder() = orNotice { pickFolder.launch(null) }
         override fun play(songs: List<Song>, index: Int) = music.play(songs, index)
         override fun shuffle(songs: List<Song>) { if (songs.isNotEmpty()) music.play(songs, songs.indices.random(), shuffle = true) }
         override fun playPause() = music.playPause()
@@ -255,6 +279,16 @@ class MainActivity : ComponentActivity() {
         override fun playAt(index: Int) = music.playAt(index)
         override fun removeFromQueue(index: Int) = music.remove(index)
         override fun moveInQueue(index: Int, by: Int) = music.move(index, by)
+        override fun connectSpotify() = open(spotify.accessIntent())
+        override fun openAppInfo() = appInfo()
+        override fun openSpotify() { spotify.openIntent()?.let(::open) }
+        override fun spotifyPlayPause() = spotify.playPause()
+        override fun spotifyNext() = spotify.next()
+        override fun spotifyPrevious() = spotify.previous()
+        override fun spotifyPositionMs() = spotify.positionMs
+        override fun spotifySeek(ms: Long) = spotify.seekTo(ms)
+        override fun playForEveryone(songs: List<Song>) { service?.shared?.add(songs) }
+        override fun clearSharedQueue() { service?.shared?.clear() }
         override fun changePlaylists(change: (Playlists) -> Playlists) = library.changePlaylists(change)
     }
 
@@ -283,6 +317,7 @@ class MainActivity : ComponentActivity() {
         override fun answerPairing(same: Boolean) { service?.answerPairing(same) }
         override fun answerRequest(id: Long, allow: Boolean) { service?.answerRequest(id, allow) }
         override fun openToNearby(on: Boolean) { service?.setOpenToNearby(on) }
+        override fun listenAlong(on: Boolean) { service?.shared?.setListening(on) }
     }
 
     private val settingsActions = object : SettingsActions {
@@ -293,7 +328,7 @@ class MainActivity : ComponentActivity() {
         override fun setFriendsGain(db: Int) { service?.setFriendsGain(db) }
         override fun setMusicBoost(db: Int) = music.setBoost(db)
         override fun allowMusic() = allowMusicAccess()
-        override fun addFolder() = pickFolder.launch(null)
+        override fun addFolder() = orNotice { pickFolder.launch(null) }
         override fun rescanFolders() = library.rescanFolders()
         override fun removeFolders() = library.removeFolders()
         override fun setMicGain(db: Int) { service?.setMicGain(db) }
@@ -301,12 +336,12 @@ class MainActivity : ComponentActivity() {
         override fun setDuck(settings: DuckSettings) { service?.setDuck(settings) }
         override fun setPrefer5Ghz(on: Boolean) { prefer5Ghz = on; store.prefer5Ghz = on }
         override fun setVia(via: Via) { service?.setVia(via) }
-        override fun openBatterySettings() = startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+        override fun openBatterySettings() = open(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
         override fun shareMessages() {
             val ui = service?.ui?.value ?: return
             val text = Intent(Intent.ACTION_SEND).setType("text/plain")
                 .putExtra(Intent.EXTRA_TEXT, "Lift Beats ${BuildConfig.VERSION_NAME}: ${ui.status}\n" + ui.log.joinToString("\n"))
-            startActivity(Intent.createChooser(text, "Share messages"))
+            open(Intent.createChooser(text, "Share messages"))
         }
     }
 

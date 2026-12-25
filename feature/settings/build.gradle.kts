@@ -12,4 +12,6 @@ android {
 dependencies {
     api(project(":core:design"))
     api(project(":voice"))
+    testImplementation(libs.junit)
+    testImplementation(libs.org.json) // Android's own copy is a stub in unit tests.
 }

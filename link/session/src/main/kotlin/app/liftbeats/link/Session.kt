@@ -19,6 +19,8 @@ interface SessionListener {
     fun onState(state: SessionState, reason: CloseReason?) {}
     fun onMembers(members: List<Member>) {}
     fun onVoice(frame: VoiceFrame) {}
+    /** A message for another part of the app. [from] is a guest's lasting id on the host, and null on a guest. */
+    fun onApp(from: String?, data: ByteArray) {}
     /** Host only: the people nearby who are waiting for an answer. */
     fun onJoinRequests(requests: List<JoinRequest>) {}
 }
@@ -28,7 +30,14 @@ interface Session {
     fun sendVoice(seq: Int, last: Boolean, opus: ByteArray)
     /** Tells the others why this person is quiet. */
     fun setStatus(muted: Boolean, onCall: Boolean)
+    /**
+     * Sends up to [MAX_APP] bytes that may get lost. A guest always reaches the host; the host picks a
+     * guest, or everyone with null. [bulk] data never delays voice and is dropped first.
+     */
+    fun sendApp(data: ByteArray, to: String? = null, bulk: Boolean = false)
     fun close()
+
+    companion object { const val MAX_APP = 1300 }
 }
 
 /** Overridden by tests so timeouts do not take minutes. */
@@ -51,6 +60,7 @@ internal object Wire {
     const val ROSTER: Byte = 4
     const val BYE: Byte = 5
     const val STATUS: Byte = 6
+    const val APP: Byte = 7 // Added in 1.0. Older versions ignore it.
     const val MAX_PACKET = 1400
     const val MAX_NAME = 40
     const val GUEST_ID_SIZE = 8

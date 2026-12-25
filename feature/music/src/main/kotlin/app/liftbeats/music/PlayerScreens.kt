@@ -33,7 +33,7 @@ fun MiniPlayer(state: PlayerState, actions: MusicActions, onOpen: () -> Unit, mo
             SongArt(song, Modifier.size(44.dp).clip(MaterialTheme.shapes.small))
             Column(Modifier.weight(1f).padding(horizontal = Space.m)) {
                 Text(song.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(song.artist, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(state.shared?.let { it.note ?: "${song.artist}, for everyone" } ?: song.artist, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             IconButton(actions::playPause) { PlayPauseIcon(state.playing) }
             IconButton(actions::next) { Icon(LiftIcons.Next, "Next song") }
@@ -42,7 +42,7 @@ fun MiniPlayer(state: PlayerState, actions: MusicActions, onOpen: () -> Unit, mo
 }
 
 @Composable
-private fun PlayPauseIcon(playing: Boolean, modifier: Modifier = Modifier) =
+internal fun PlayPauseIcon(playing: Boolean, modifier: Modifier = Modifier) =
     Icon(if (playing) LiftIcons.Pause else LiftIcons.Play, if (playing) "Pause" else "Play", modifier)
 
 @Composable
@@ -51,45 +51,24 @@ fun PlayerScreen(state: PlayerState, actions: MusicActions, onQueue: () -> Unit,
     var position by remember { mutableLongStateOf(actions.positionMs()) }
     var duration by remember { mutableLongStateOf(actions.durationMs()) }
     var volume by remember { mutableFloatStateOf(actions.volume()) }
-    var dragging by remember { mutableStateOf<Float?>(null) }
     LaunchedEffect(song.id) {
         // Also follows the phone's volume buttons.
         while (true) { position = actions.positionMs(); duration = actions.durationMs(); volume = actions.volume(); delay(500) }
     }
-    Column(
-        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Space.screen),
-        verticalArrangement = Arrangement.spacedBy(Space.m), horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Row(Modifier.fillMaxWidth()) {
-            IconButton(onBack) { Icon(LiftIcons.Down, "Close player") }
-            Spacer(Modifier.weight(1f))
-            IconButton(onQueue) { Icon(LiftIcons.Queue, "Queue") }
-        }
-        SongArt(song, Modifier.widthIn(max = 320.dp).fillMaxWidth().aspectRatio(1f).clip(MaterialTheme.shapes.large), 900)
+    val controls = @Composable {
         Column(Modifier.fillMaxWidth()) {
             Text(song.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            state.shared?.let { Text(it.note ?: "Playing for everyone, added by ${it.addedBy.getOrNull(state.index) ?: "a friend"}", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium) }
             Text("${song.artist}, ${song.album}", color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Column {
-            val shown = dragging?.toLong() ?: position
-            Slider(
-                shown.toFloat().coerceIn(0f, duration.toFloat().coerceAtLeast(1f)), { dragging = it },
-                Modifier.semantics { contentDescription = "Position"; stateDescription = clock(shown) },
-                enabled = duration > 0, valueRange = 0f..duration.toFloat().coerceAtLeast(1f),
-                onValueChangeFinished = { dragging?.let { position = it.toLong(); actions.seekTo(it.toLong()) }; dragging = null },
-            )
-            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                Text(clock(shown), style = MaterialTheme.typography.bodyMedium)
-                Text(clock(duration), style = MaterialTheme.typography.bodyMedium)
-            }
-        }
+        ScrubBar(song.id, position, duration, { position = it; actions.seekTo(it) }, Modifier.fillMaxWidth())
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             val on = IconButtonDefaults.iconToggleButtonColors(checkedContentColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onSurfaceVariant)
-            IconToggleButton(state.shuffle, actions::setShuffle, colors = on) { Icon(LiftIcons.Shuffle, if (state.shuffle) "Shuffle is on" else "Shuffle is off") }
+            if (state.shared != null) Spacer(Modifier.size(48.dp)) else IconToggleButton(state.shuffle, actions::setShuffle, colors = on) { Icon(LiftIcons.Shuffle, if (state.shuffle) "Shuffle is on" else "Shuffle is off") }
             IconButton(actions::previous, Modifier.size(56.dp)) { Icon(LiftIcons.Previous, "Previous song", Modifier.size(32.dp)) }
             FilledIconButton(actions::playPause, Modifier.size(76.dp), shape = LocalAppStyle.current.buttonShape) { PlayPauseIcon(state.playing, Modifier.size(36.dp)) }
             IconButton(actions::next, Modifier.size(56.dp)) { Icon(LiftIcons.Next, "Next song", Modifier.size(32.dp)) }
-            IconToggleButton(state.repeat != Repeat.OFF, { actions.setRepeat(Repeat.entries[(state.repeat.ordinal + 1) % 3]) }, colors = on) {
+            if (state.shared != null) Spacer(Modifier.size(48.dp)) else IconToggleButton(state.repeat != Repeat.OFF, { actions.setRepeat(Repeat.entries[(state.repeat.ordinal + 1) % 3]) }, colors = on) {
                 Icon(
                     if (state.repeat == Repeat.ONE) LiftIcons.RepeatOne else LiftIcons.Repeat,
                     when (state.repeat) { Repeat.OFF -> "Repeat is off"; Repeat.ALL -> "Repeating all"; Repeat.ONE -> "Repeating this song" },
@@ -101,6 +80,23 @@ fun PlayerScreen(state: PlayerState, actions: MusicActions, onQueue: () -> Unit,
             Slider(volume, { volume = it; actions.setVolume(it) }, Modifier.padding(start = Space.m).semantics { contentDescription = "Volume" })
         }
     }
+    Column(
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Space.screen),
+        verticalArrangement = Arrangement.spacedBy(Space.m), horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Row(Modifier.fillMaxWidth()) {
+            IconButton(onBack) { Icon(LiftIcons.Down, "Close player") }
+            Spacer(Modifier.weight(1f))
+            IconButton(onQueue) { Icon(LiftIcons.Queue, "Queue") }
+        }
+        if (isLowWindow()) Row(horizontalArrangement = Arrangement.spacedBy(Space.l), verticalAlignment = Alignment.CenterVertically) {
+            SongArt(song, Modifier.weight(0.6f).aspectRatio(1f).clip(MaterialTheme.shapes.large), 900)
+            Column(Modifier.weight(1f), Arrangement.spacedBy(Space.s)) { controls() }
+        } else {
+            SongArt(song, Modifier.widthIn(max = minOf(320.dp, windowHeight() * 0.36f)).fillMaxWidth().aspectRatio(1f).clip(MaterialTheme.shapes.large), 900)
+            controls()
+        }
+    }
 }
 
 @Composable
@@ -110,11 +106,11 @@ fun QueueScreen(state: PlayerState, actions: MusicActions, onBack: () -> Unit, m
     LazyColumn(modifier.fillMaxSize(), list, PaddingValues(Space.screen)) {
         item {
             IconButton(onBack) { Icon(LiftIcons.Back, "Back") }
-            ScreenTitle("Queue")
+            ScreenTitle(if (state.shared != null) "Shared queue" else "Queue") { if (state.shared != null) TextButton(actions::clearSharedQueue) { Text("Clear") } }
             Text(songCount(state.queue.size), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         itemsIndexed(state.queue) { i, song ->
-            MediaRow(song.title, if (i == state.index) "Now playing" else song.artist, { actions.playAt(i) }, art = { SongArt(song, it) }) {
+            MediaRow(song.title, (if (i == state.index) "Now playing" else song.artist) + (state.shared?.addedBy?.getOrNull(i)?.let { ", added by $it" } ?: ""), { actions.playAt(i) }, art = { SongArt(song, it) }) {
                 if (i == state.index) StatusDot(MaterialTheme.colorScheme.primary)
                 Menu(
                     "Options for ${song.title}",

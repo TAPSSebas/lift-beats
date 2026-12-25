@@ -43,6 +43,10 @@ class GuestSession(
     override fun setStatus(muted: Boolean, onCall: Boolean) { status = Wire.flags(muted, onCall); sendStatus() }
     private fun sendStatus() = send(byteArrayOf(Wire.STATUS, status.toByte()))
 
+    override fun sendApp(data: ByteArray, to: String?, bulk: Boolean) {
+        channel?.let { transmit(it.seal(Wire.DATA, byteArrayOf(Wire.APP) + data), host, bulk) }
+    }
+
     override fun close() {
         if (!running) return
         repeat(3) { send(byteArrayOf(Wire.BYE)) }
@@ -84,6 +88,7 @@ class GuestSession(
         lastHeard = nowMs()
         when (p[0]) {
             Wire.AUDIO -> Wire.readAudio(p)?.let(listener::onVoice)
+            Wire.APP -> listener.onApp(null, p.copyOfRange(1, p.size))
             Wire.PING -> Wire.readTime(p)?.let { send(Wire.time(Wire.PONG, it)) }
             Wire.PONG -> Wire.readTime(p)?.let { rttMs = ((System.nanoTime() - it) / 1_000_000).toInt() }
             Wire.ROSTER -> Wire.readRoster(p)?.let { list ->

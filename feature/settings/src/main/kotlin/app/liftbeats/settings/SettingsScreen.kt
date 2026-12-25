@@ -71,11 +71,12 @@ interface SettingsActions {
 }
 
 @Composable
-fun SettingsScreen(state: SettingsState, actions: SettingsActions, modifier: Modifier = Modifier) = Column(
+fun SettingsScreen(state: SettingsState, actions: SettingsActions, modifier: Modifier = Modifier, onStats: () -> Unit = {}) = Column(
     modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Space.screen),
     verticalArrangement = Arrangement.spacedBy(Space.m),
 ) {
     ScreenTitle("Settings")
+    Panel { MediaRow("Your stats", "Talking, rooms and music", onStats, icon = LiftIcons.Stats) { Icon(LiftIcons.Forward, null) } }
     SectionTitle("Appearance")
     Panel {
         Choices(ThemeMode.entries, state.theme, { it.label }, actions::setTheme)
@@ -156,7 +157,7 @@ private fun gainText(db: Int) = if (db == 0) "Normal" else "%+d dB".format(db)
 private fun Quiet(text: String) = Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
 @Composable
-private fun <T> Choices(all: List<T>, current: T, label: (T) -> String, onPick: (T) -> Unit) = SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+internal fun <T> Choices(all: List<T>, current: T, label: (T) -> String, onPick: (T) -> Unit) = SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
     all.forEachIndexed { i, choice ->
         SegmentedButton(
             choice == current, { onPick(choice) }, SegmentedButtonDefaults.itemShape(i, all.size, LocalAppStyle.current.buttonShape),

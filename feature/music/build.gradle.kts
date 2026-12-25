@@ -13,4 +13,5 @@ dependencies {
     api(project(":core:design"))
     api(project(":music:library"))
     api(project(":music:player"))
+    testImplementation(libs.junit)
 }

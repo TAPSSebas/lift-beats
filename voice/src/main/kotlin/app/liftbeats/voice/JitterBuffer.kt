@@ -21,6 +21,8 @@ class JitterBuffer(private val minDepth: Int = 2, private val maxDepth: Int = 10
     private var misses = 0
     private var calm = 0
     private var waited = 0
+    private var window = 0
+    private var spare = Int.MAX_VALUE
     private var target = minDepth + 1
 
     var played = 0L; private set
@@ -60,6 +62,13 @@ class JitterBuffer(private val minDepth: Int = 2, private val maxDepth: Int = 10
             misses = 0
             played++
             if (++calm > CALM_FRAMES) { calm = 0; if (target > minDepth) target-- }
+            // Waiting for late voice adds delay. Once it is not needed any more, give it back a little at a time.
+            spare = minOf(spare, frames.size)
+            if (++window >= WINDOW_FRAMES) {
+                if (spare > target && frames.remove(expected)?.last == false) expected++
+                window = 0
+                spare = Int.MAX_VALUE
+            }
             if (f.last) reset()
             return Out.Play(f)
         }
@@ -68,22 +77,24 @@ class JitterBuffer(private val minDepth: Int = 2, private val maxDepth: Int = 10
             reset()
             return Out.Silence
         }
-        lost++
         calm = 0
-        if (frames.isEmpty()) grow()
+        // Nothing has arrived, so this frame is probably late. Fill the gap but keep waiting for it.
+        if (frames.isEmpty()) { grow(); return Out.Lost(null) }
+        lost++
         expected++
         return Out.Lost(frames[expected])
     }
 
     private fun grow() { calm = 0; if (target < maxDepth) target++ }
 
-    private fun reset() { playing = false; misses = 0; waited = 0 }
+    private fun reset() { playing = false; misses = 0; waited = 0; window = 0; spare = Int.MAX_VALUE }
 
     private companion object {
         const val SLACK = 5
         const val MAX_MISSES = 10
         const val MAX_FRAMES = 50
         const val CALM_FRAMES = 500
+        const val WINDOW_FRAMES = 50
         const val RESTART_GAP = 250
     }
 }

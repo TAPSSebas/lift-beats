@@ -21,7 +21,7 @@ internal class SecureChannel(pair: CipherStatePair) {
     private val rx: CipherState = pair.receiver
     private var counter = 0L
     private var highest = -1L
-    private var window = 0L
+    private val received = LongArray(WINDOW) { -1 }
 
     /** Layout: type byte, 8-byte counter, ciphertext. */
     @Synchronized
@@ -50,20 +50,16 @@ internal class SecureChannel(pair: CipherStatePair) {
         return out.copyOf(size)
     }
 
-    private fun seen(n: Long): Boolean {
-        val age = highest - n
-        return age >= 0 && (age >= 64 || (window ushr age.toInt()) and 1L != 0L)
-    }
+    private fun seen(n: Long) = n <= highest - WINDOW || received[(n % WINDOW).toInt()] == n
 
     private fun markSeen(n: Long) {
-        if (n > highest) {
-            val shift = n - highest
-            window = if (shift >= 64) 1L else (window shl shift.toInt()) or 1L
-            highest = n
-        } else {
-            window = window or (1L shl (highest - n).toInt())
-        }
+        received[(n % WINDOW).toInt()] = n
+        if (n > highest) highest = n
     }
 
-    companion object { const val HEADER = 9 }
+    companion object {
+        const val HEADER = 9
+        /** Wide enough that voice overtaken by a burst of song data still counts. */
+        const val WINDOW = 1024
+    }
 }

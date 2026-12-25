@@ -78,6 +78,9 @@ class VoiceEngine(
     /** Volume and mute for one friend, on this phone only. */
     fun setFriend(id: Int, gainDb: Int, muted: Boolean) { speaker(id).let { it.gainDb = gainDb; it.muted = muted } }
 
+    /** Numbers about this person's own talking. */
+    val tally = TalkTally()
+
     /** True while this phone is really sending voice. */
     @Volatile var sending = false; private set
 
@@ -157,9 +160,12 @@ class VoiceEngine(
                             break // Reopen it.
                         }
                         stalls = 0
-                        if (meter.onFrame(pcm)) beep.play() // Before the gain: it judges the real voice.
+                        val tooLoud = meter.onFrame(pcm) // Before the gain: it judges the real voice.
+                        if (tooLoud) beep.play()
+                        val heard = gate.isOpen(pcm)
+                        tally.onFrame(heard, gate.loud, meter.levelDb, tooLoud)
                         last = !talking()
-                        val open = !skipSilence || gate.isOpen(pcm)
+                        val open = !skipSilence || heard
                         gain.apply(pcm)
                         if (open) {
                             while (lead.isNotEmpty()) encoder.encode(lead.removeFirst())?.let { send(seq++, false, it) }

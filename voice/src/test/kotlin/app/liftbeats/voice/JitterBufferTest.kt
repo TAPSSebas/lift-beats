@@ -35,7 +35,7 @@ class JitterBufferTest {
 
     @Test fun `stops concealing after the speaker vanishes`() {
         val b = JitterBuffer(); (0..3).forEach { b.push(f(it)) }
-        val out = b.drain(60); assertTrue(out.takeLast(40).all { it is Out.Silence }); assertEquals(10, b.lost)
+        val out = b.drain(60); assertTrue(out.takeLast(40).all { it is Out.Silence }); assertEquals(10, out.count { it is Out.Lost }); assertEquals("nothing was really lost", 0, b.lost)
     }
 
     @Test fun `catches up after a stall instead of staying late`() {
@@ -46,6 +46,20 @@ class JitterBufferTest {
     @Test fun `sender restart is accepted`() {
         val b = JitterBuffer(); (1000..1004).forEach { b.push(f(it)) }; b.drain(3)
         (0..4).forEach { b.push(f(it)) }; assertTrue(b.drain(12).seqs().containsAll(listOf(0, 1, 2, 3, 4)))
+    }
+
+    /** Wi-Fi that sleeps between beacons, or a busy sender, delivers voice in clumps. */
+    @Test fun `voice that arrives in clumps is played, and the delay goes away afterwards`() {
+        for (clump in listOf(100, 160, 200)) {
+            val b = JitterBuffer(); val total = 3_000; var good = 0; var next = 0; val late = ArrayList<Int>()
+            for (t in 0 until total) {
+                val now = t * 20; val until = if (now < 30_000) now / clump * clump / 20 else t // Calm after half a minute.
+                while (next < until) b.push(f(next++))
+                if (b.pop() is Out.Play) good++
+                if (t > total - 100) late += b.depth
+            }
+            assertTrue("$clump ms: played $good", good > total * 0.97); assertTrue("depth at the end ${late.max()}", late.max() <= 5)
+        }
     }
 
     @Test fun `steady talk with 60 ms jitter and 2 percent loss stays mostly intact`() {

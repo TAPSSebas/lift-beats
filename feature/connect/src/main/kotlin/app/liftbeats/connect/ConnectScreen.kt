@@ -58,11 +58,15 @@ data class ConnectState(
     val lostPercent: Double? = null,
     val microphone: String = "off",
     val output: String = "none",
+    val shared: SharedMusic = SharedMusic(),
 ) {
     val micLive get() = active && !onCall && if (openMic) !muted else holding
     /** An open microphone next to a loudspeaker sends friends their own voices back. */
     val echoRisk get() = active && openMic && !muted && output == "Loudspeaker"
 }
+
+/** The queue that the whole room hears. [title] is null when it is empty or finished. */
+data class SharedMusic(val listening: Boolean = true, val title: String? = null, val detail: String = "", val songs: Int = 0, val preparing: Boolean = false)
 
 /** How one friend sounds on this phone only. */
 data class FriendSound(val gainDb: Int = 0, val muted: Boolean = false)
@@ -88,19 +92,22 @@ interface ConnectActions {
     fun answerPairing(same: Boolean)
     fun answerRequest(id: Long, allow: Boolean)
     fun openToNearby(on: Boolean)
+    fun listenAlong(on: Boolean)
 }
 
 @Composable
-fun ConnectScreen(state: ConnectState, actions: ConnectActions, modifier: Modifier = Modifier) = Column(
+fun ConnectScreen(state: ConnectState, actions: ConnectActions, modifier: Modifier = Modifier, onMusic: () -> Unit = {}) = Column(
     modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Space.screen),
     verticalArrangement = Arrangement.spacedBy(Space.m),
 ) {
     ScreenTitle("Connect")
     Row(verticalAlignment = Alignment.CenterVertically) {
         StatusDot(if (state.active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
-        Text(state.status, Modifier.padding(start = Space.s), style = MaterialTheme.typography.titleMedium)
+        Text(state.status, Modifier.weight(1f).padding(start = Space.s), style = MaterialTheme.typography.titleMedium)
+        // At the top, because leaving should never need a search.
+        if (state.active) OutlinedButton(actions::leave, shape = LocalAppStyle.current.buttonShape, colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)) { Text("Leave") }
     }
-    if (state.active) Room(state, actions) else Lobby(state, actions)
+    if (state.active) Room(state, actions, onMusic) else Lobby(state, actions)
 }
 
 @Composable
@@ -205,22 +212,41 @@ fun JoinDialogs(state: ConnectState, actions: ConnectActions) {
 }
 
 @Composable
-private fun Room(state: ConnectState, actions: ConnectActions) {
+private fun Room(state: ConnectState, actions: ConnectActions, onMusic: () -> Unit) {
     if (state.openMic) MuteButton(state, actions::mute) else TalkButton(state, actions::hold)
     Panel {
         SwitchRow("Open microphone", state.openMic, actions::openMic, detail = "Talk without holding the button. Silence is not sent.")
         if (state.echoRisk) Text("Sound is on the loudspeaker, so friends may hear an echo. Use earbuds, or hold to talk.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
     }
-    state.inviteCode?.let {
-        Invite(it, alone = state.members.size <= 1, actions::shareInvite)
-        SwitchRow("Let people nearby ask to join", state.openToNearby, actions::openToNearby, detail = "They see your name. You compare a code and decide.")
-    }
     // The host's own entry is number 0; a guest's list leaves themself out.
     val friends = state.members.filterNot { state.hosting && it.id == 0 }
+    val invite = @Composable {
+        state.inviteCode?.let {
+            Invite(it, alone = friends.isEmpty(), actions::shareInvite)
+            SwitchRow("Let people nearby ask to join", state.openToNearby, actions::openToNearby, detail = "They see your name. You compare a code and decide.")
+        }
+    }
+    if (friends.isEmpty()) invite() // Alone, inviting comes first. After that, the people do.
     if (friends.isNotEmpty()) {
         SectionTitle("In this room")
         Panel { friends.forEach { key(it.id) { Friend(it, state, actions) } } }
     }
+    SectionTitle("Listen together")
+    Panel {
+        val m = state.shared
+        if (m.preparing) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (m.title != null) Column {
+            Text(m.title, style = MaterialTheme.typography.titleMedium)
+            Text(m.detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        SwitchRow("Play along", m.listening, actions::listenAlong, detail = "Hear the songs that anyone here adds, at the same moment.")
+        QuietButton("Add songs", onMusic, Modifier.fillMaxWidth(), LiftIcons.Plus)
+        if (m.title == null) Text(
+            "In Music, open the menu next to a song and choose Play for everyone. Friends do not need to have the song. They get a copy that disappears when the room closes.",
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    if (friends.isNotEmpty()) invite()
     var details by rememberSaveable { mutableStateOf(false) }
     Row(
         Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable(role = Role.Button) { details = !details }.heightIn(min = 48.dp),
@@ -237,7 +263,6 @@ private fun Room(state: ConnectState, actions: ConnectActions) {
         InfoRow("Time", "%d:%02d".format(state.elapsedSec / 60, state.elapsedSec % 60))
         InfoRow("Dropouts", "${state.drops}")
     }
-    QuietButton("Leave", actions::leave, Modifier.fillMaxWidth())
 }
 
 @Composable

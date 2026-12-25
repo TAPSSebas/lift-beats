@@ -56,6 +56,15 @@ class PlaybackTest {
         }
     }
 
+    @Test fun waveformShowsWhereTheSoundIs() = kotlinx.coroutines.runBlocking {
+        val loud = library.songs().firstOrNull { it.folder == "LiftWave" } ?: return@runBlocking assumeTrue("Copy the drop test song first", false)
+        java.io.File(context.cacheDir, "waves").deleteRecursively()
+        val started = System.nanoTime(); val bars = app.liftbeats.player.Waveform(context).of(loud.id)!!; println("waveform took ${(System.nanoTime() - started) / 1_000_000} ms")
+        // The song is quiet for its first half and loud after that.
+        assertTrue("${bars.toList()}", bars.take(56).average() < 0.3 && bars.drop(64).average() > 0.7)
+        songs.forEach { assertNotNull(it.title, app.liftbeats.player.Waveform(context).of(it.id)) }
+    }
+
     @Test fun tagsAndCoversAreRead() {
         val mp3 = songs.first { it.title.endsWith("mp3") }
         assertEquals("Test Artist", mp3.artist); assertEquals("Test Album", mp3.album); assertTrue(mp3.durationMs in 19_000..21_000)
@@ -67,7 +76,8 @@ class PlaybackTest {
         waitFor("plays") { player.state.value.playing }
         val manager = context.getSystemService(NotificationManager::class.java)
         waitFor("media notification") { manager.activeNotifications.any { it.notification.category == "transport" || it.notification.extras.containsKey("android.mediaSession") } }
-        assertEquals(10, main { player.state.value.boostDb }); main { player.setBoost(0) }
+        waitFor("boost") { player.boosted }; assertEquals(10, main { player.state.value.boostDb }); main { player.setBoost(0) }
+        assertFalse(main { player.boosted })
     }
 
     @Test fun shuffleAndQueueChangesDoNotInterrupt() {

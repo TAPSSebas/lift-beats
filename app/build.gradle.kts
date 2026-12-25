@@ -9,10 +9,19 @@ android {
         applicationId = "app.liftbeats.spike"
         minSdk = 31
         targetSdk = 36
-        versionCode = 7
-        versionName = "0.7-test"
+        versionCode = 10
+        versionName = "1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += listOf("arm64-v8a") }
+    }
+    buildTypes {
+        release {
+            // Small and fast. Signed with the same key as every earlier version, so it installs over them.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            signingConfig = signingConfigs.getByName("debug")
+        }
     }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
@@ -20,6 +29,7 @@ android {
 }
 dependencies {
     implementation(project(":voice"))
+    implementation(project(":link:jam"))
     implementation(project(":feature:music"))
     implementation(project(":feature:connect"))
     implementation(project(":feature:settings"))
