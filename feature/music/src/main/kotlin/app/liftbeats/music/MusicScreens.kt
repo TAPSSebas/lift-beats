@@ -20,11 +20,11 @@ import app.liftbeats.design.*
 import app.liftbeats.library.*
 
 private enum class View(val label: String, val group: Group? = null) {
-    SONGS("Songs"), PLAYLISTS("Playlists"), ALBUMS("Albums", Group.ALBUMS), ARTISTS("Artists", Group.ARTISTS), FOLDERS("Folders", Group.FOLDERS), SPOTIFY("Spotify")
+    SONGS("Songs"), PLAYLISTS("Playlists"), ALBUMS("Albums", Group.ALBUMS), ARTISTS("Artists", Group.ARTISTS), FOLDERS("Folders", Group.FOLDERS)
 }
 
 @Composable
-fun MusicScreen(state: MusicState, actions: MusicActions, onGroup: (Group, String) -> Unit, onPlaylist: (Long) -> Unit, modifier: Modifier = Modifier) {
+fun MusicScreen(state: MusicState, actions: MusicActions, onGroup: (Group, String) -> Unit, onPlaylist: (Long) -> Unit, modifier: Modifier = Modifier, onSpotify: () -> Unit = {}) {
     var view by rememberSaveable { mutableStateOf(View.SONGS) }
     var sort by rememberSaveable { mutableStateOf(Sort.TITLE) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -33,7 +33,8 @@ fun MusicScreen(state: MusicState, actions: MusicActions, onGroup: (Group, Strin
     val songs = remember(library, sort, query) { library.search(query, sort) }
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(Space.screen)) {
         item { ScreenTitle("Music") { if (state.library.loading) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp) } }
-        if (view != View.SPOTIFY && !state.library.loading && (!state.library.allowed || library.size == 0)) item { Welcome(state, actions) }
+        if (state.spotify.installed) item { SpotifyRow(state.spotify, onSpotify) }
+        if (!state.library.loading && (!state.library.allowed || library.size == 0)) item { Welcome(state, actions) }
         item {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
                 View.entries.forEach { v -> FilterChip(view == v, { view = v }, { Text(v.label) }) }
@@ -54,7 +55,6 @@ fun MusicScreen(state: MusicState, actions: MusicActions, onGroup: (Group, Strin
                     MediaRow(p.name, songCount(p.songIds.size), { onPlaylist(p.id) }, icon = LiftIcons.Playlist) { Arrow() }
                 }
             }
-            View.SPOTIFY -> item { SpotifyPanel(state.spotify, actions) }
             else -> {
                 val g = view.group!!
                 items(library.groups(g), key = { it.name }) { entry ->
@@ -113,16 +113,16 @@ private fun SearchAndSort(query: String, onQuery: (String) -> Unit, sort: Sort, 
 private fun PlayButtons(songs: List<Song>, state: MusicState, actions: MusicActions) = if (state.player.shared != null) Column(Modifier.padding(bottom = Space.s)) {
     Text("You are listening together. Tap a song to add it for everyone.", Modifier.padding(vertical = Space.s), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 } else Row(Modifier.padding(bottom = Space.s), Arrangement.spacedBy(Space.s)) {
-    PrimaryButton("Play", { actions.play(songs, 0) }, Modifier.weight(1f), LiftIcons.Play)
-    QuietButton("Shuffle", { actions.shuffle(songs) }, Modifier.weight(1f).heightIn(min = 52.dp), LiftIcons.Shuffle)
+    PrimaryButton("Play", buzzing(Buzz.TAP) { actions.play(songs, 0) }, Modifier.weight(1f), LiftIcons.Play)
+    QuietButton("Shuffle", buzzing(Buzz.TAP) { actions.shuffle(songs) }, Modifier.weight(1f).heightIn(min = 52.dp), LiftIcons.Shuffle)
 }
 
 @Composable
 private fun ShareAll(songs: List<Song>, actions: MusicActions) =
-    QuietButton("Play for everyone", { actions.playForEveryone(songs) }, Modifier.fillMaxWidth().padding(bottom = Space.s), LiftIcons.Connect)
+    QuietButton("Play for everyone", buzzing(Buzz.DONE) { actions.playForEveryone(songs) }, Modifier.fillMaxWidth().padding(bottom = Space.s), LiftIcons.Connect)
 
 private fun LazyListScope.songList(songs: List<Song>, state: MusicState, actions: MusicActions, extra: List<Pair<String, (Song) -> Unit>> = emptyList()) =
-    itemsIndexed(songs, key = { _, s -> s.id }) { i, song -> SongRow(song, { if (state.player.shared != null) actions.playForEveryone(listOf(song)) else actions.play(songs, i) }, state, actions, extra) }
+    itemsIndexed(songs, key = { _, s -> s.id }) { i, song -> SongRow(song, if (state.player.shared != null) buzzing(Buzz.DONE) { actions.playForEveryone(listOf(song)) } else { { actions.play(songs, i) } }, state, actions, extra) }
 
 @Composable
 fun GroupScreen(state: MusicState, group: Group, name: String, actions: MusicActions, onBack: () -> Unit, modifier: Modifier = Modifier) {
@@ -198,9 +198,9 @@ private fun SongRow(song: Song, onClick: () -> Unit, state: MusicState, actions:
         Menu(
             "Options for ${song.title}",
             listOfNotNull(
-                ("Play for everyone" to { actions.playForEveryone(listOf(song)) }).takeIf { state.inRoom },
-                ("Play next" to { actions.playNext(song) }).takeIf { state.player.shared == null },
-                ("Add to queue" to { actions.enqueue(song) }).takeIf { state.player.shared == null },
+                ("Play for everyone" to buzzing(Buzz.DONE) { actions.playForEveryone(listOf(song)) }).takeIf { state.inRoom },
+                ("Play next" to buzzing(Buzz.DONE) { actions.playNext(song) }).takeIf { state.player.shared == null },
+                ("Add to queue" to buzzing(Buzz.DONE) { actions.enqueue(song) }).takeIf { state.player.shared == null },
                 "Add to playlist" to { choosing = true },
             ) +
                 extra.map { (label, action) -> label to { action(song) } },

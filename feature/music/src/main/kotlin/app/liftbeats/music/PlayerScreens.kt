@@ -35,8 +35,8 @@ fun MiniPlayer(state: PlayerState, actions: MusicActions, onOpen: () -> Unit, mo
                 Text(song.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(state.shared?.let { it.note ?: "${song.artist}, for everyone" } ?: song.artist, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            IconButton(actions::playPause) { PlayPauseIcon(state.playing) }
-            IconButton(actions::next) { Icon(LiftIcons.Next, "Next song") }
+            IconButton(buzzing(Buzz.TAP, actions::playPause)) { PlayPauseIcon(state.playing) }
+            IconButton(buzzing(Buzz.TAP, actions::next)) { Icon(LiftIcons.Next, "Next song") }
         }
     }
 }
@@ -48,6 +48,7 @@ internal fun PlayPauseIcon(playing: Boolean, modifier: Modifier = Modifier) =
 @Composable
 fun PlayerScreen(state: PlayerState, actions: MusicActions, onQueue: () -> Unit, onBack: () -> Unit, modifier: Modifier = Modifier) {
     val song = state.song ?: return LaunchedEffect(Unit) { onBack() }
+    val buzz = LocalBuzz.current
     var position by remember { mutableLongStateOf(actions.positionMs()) }
     var duration by remember { mutableLongStateOf(actions.durationMs()) }
     var volume by remember { mutableFloatStateOf(actions.volume()) }
@@ -64,11 +65,11 @@ fun PlayerScreen(state: PlayerState, actions: MusicActions, onQueue: () -> Unit,
         ScrubBar(song.id, position, duration, { position = it; actions.seekTo(it) }, Modifier.fillMaxWidth())
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             val on = IconButtonDefaults.iconToggleButtonColors(checkedContentColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (state.shared != null) Spacer(Modifier.size(48.dp)) else IconToggleButton(state.shuffle, actions::setShuffle, colors = on) { Icon(LiftIcons.Shuffle, if (state.shuffle) "Shuffle is on" else "Shuffle is off") }
-            IconButton(actions::previous, Modifier.size(56.dp)) { Icon(LiftIcons.Previous, "Previous song", Modifier.size(32.dp)) }
-            FilledIconButton(actions::playPause, Modifier.size(76.dp), shape = LocalAppStyle.current.buttonShape) { PlayPauseIcon(state.playing, Modifier.size(36.dp)) }
-            IconButton(actions::next, Modifier.size(56.dp)) { Icon(LiftIcons.Next, "Next song", Modifier.size(32.dp)) }
-            if (state.shared != null) Spacer(Modifier.size(48.dp)) else IconToggleButton(state.repeat != Repeat.OFF, { actions.setRepeat(Repeat.entries[(state.repeat.ordinal + 1) % 3]) }, colors = on) {
+            if (state.shared != null) Spacer(Modifier.size(48.dp)) else IconToggleButton(state.shuffle, buzzing(actions::setShuffle), colors = on) { Icon(LiftIcons.Shuffle, if (state.shuffle) "Shuffle is on" else "Shuffle is off") }
+            IconButton(buzzing(Buzz.TAP, actions::previous), Modifier.size(56.dp)) { Icon(LiftIcons.Previous, "Previous song", Modifier.size(32.dp)) }
+            FilledIconButton(buzzing(Buzz.TAP, actions::playPause), Modifier.size(76.dp), shape = LocalAppStyle.current.buttonShape) { PlayPauseIcon(state.playing, Modifier.size(36.dp)) }
+            IconButton(buzzing(Buzz.TAP, actions::next), Modifier.size(56.dp)) { Icon(LiftIcons.Next, "Next song", Modifier.size(32.dp)) }
+            if (state.shared != null) Spacer(Modifier.size(48.dp)) else IconToggleButton(state.repeat != Repeat.OFF, { val next = Repeat.entries[(state.repeat.ordinal + 1) % 3]; actions.setRepeat(next); buzz(if (next == Repeat.OFF) Buzz.OFF else Buzz.ON) }, colors = on) {
                 Icon(
                     if (state.repeat == Repeat.ONE) LiftIcons.RepeatOne else LiftIcons.Repeat,
                     when (state.repeat) { Repeat.OFF -> "Repeat is off"; Repeat.ALL -> "Repeating all"; Repeat.ONE -> "Repeating this song" },

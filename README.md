@@ -2,7 +2,7 @@
 
 An Android app for listening to your own music while talking to friends nearby, with no internet, mobile data, accounts or servers.
 
-**Version 1.0.** [Download it here](https://github.com/TAPSSebas/lift-beats/releases/latest) (7 MB). It needs a 64-bit ARM phone with Android 12 or newer.
+**Version 1.0.1.** [Download it here](https://github.com/TAPSSebas/lift-beats/releases/latest) (7 MB). It needs a 64-bit ARM phone with Android 12 or newer.
 
 Everything below is built and passes automatic tests on a virtual phone. Voice over Bluetooth, earbuds, range and battery life have not been tested on real phones yet.
 

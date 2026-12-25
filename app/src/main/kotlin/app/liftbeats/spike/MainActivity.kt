@@ -7,13 +7,13 @@ import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
+import android.media.AudioManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
 import android.os.PowerManager
 import android.provider.Settings
-import android.media.AudioManager
-import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -24,40 +24,57 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.HapticFeedbackConstantsCompat
+import androidx.core.view.ViewCompat
+import androidx.lifecycle.Lifecycle
 import app.liftbeats.connect.ConnectActions
 import app.liftbeats.connect.ConnectState
 import app.liftbeats.connect.FriendSound
 import app.liftbeats.connect.NearbyRoom
 import app.liftbeats.connect.SharedMusic
-import app.liftbeats.settings.Via
-import androidx.lifecycle.Lifecycle
 import app.liftbeats.design.AppStyle
+import app.liftbeats.design.Buzz
 import app.liftbeats.design.LiftTheme
+import app.liftbeats.design.LocalBuzz
 import app.liftbeats.design.Palette
 import app.liftbeats.design.ThemeMode
 import app.liftbeats.design.isDark
-import app.liftbeats.link.Invite
 import app.liftbeats.library.LibraryState
 import app.liftbeats.library.MusicLibrary
 import app.liftbeats.library.Playlists
 import app.liftbeats.library.Song
+import app.liftbeats.link.Invite
 import app.liftbeats.music.LocalArtwork
 import app.liftbeats.music.LocalWaveform
-import app.liftbeats.player.Waveform
 import app.liftbeats.music.MusicActions
 import app.liftbeats.music.MusicState
 import app.liftbeats.player.MusicPlayer
 import app.liftbeats.player.Repeat
 import app.liftbeats.player.Spotify
+import app.liftbeats.player.Waveform
 import app.liftbeats.settings.SettingsActions
 import app.liftbeats.settings.SettingsState
+import app.liftbeats.settings.Via
 import app.liftbeats.voice.DuckSettings
 import app.liftbeats.voice.LoudnessSettings
 import app.liftbeats.voice.MicChoice
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import kotlin.math.roundToInt
+
+/** Android plays its own version of each, follows its touch vibration setting, and picks a substitute on older versions. */
+private val Buzz.code get() = when (this) {
+    Buzz.TAP -> HapticFeedbackConstantsCompat.CONTEXT_CLICK
+    Buzz.ON -> HapticFeedbackConstantsCompat.TOGGLE_ON
+    Buzz.OFF -> HapticFeedbackConstantsCompat.TOGGLE_OFF
+    Buzz.TICK -> HapticFeedbackConstantsCompat.SEGMENT_TICK
+    Buzz.TALK -> HapticFeedbackConstantsCompat.LONG_PRESS
+    Buzz.TALK_END -> HapticFeedbackConstantsCompat.GESTURE_END
+    Buzz.DONE -> HapticFeedbackConstantsCompat.CONFIRM
+}
 
 /** Connects the screens to Android: permissions, pickers, links and the background service. */
 class MainActivity : ComponentActivity() {
@@ -75,6 +92,7 @@ class MainActivity : ComponentActivity() {
     private val library by lazy { MusicLibrary.get(this) }
     private var mustOpenSettings by mutableStateOf(false)
     private var name by mutableStateOf("")
+    private var haptics by mutableStateOf(true)
     private var prefer5Ghz by mutableStateOf(false)
     private var looking by mutableStateOf(false)
     private var batteryLimited by mutableStateOf(false)
@@ -167,6 +185,7 @@ class MainActivity : ComponentActivity() {
         palette = store.palette
         style = store.style
         name = store.name
+        haptics = store.haptics
         prefer5Ghz = store.prefer5Ghz
         if (savedInstanceState == null) openLink(intent) // Not again after a rotation.
         bindService(Intent(this, RoomService::class.java), connection, Context.BIND_AUTO_CREATE)
@@ -188,7 +207,9 @@ class MainActivity : ComponentActivity() {
                 val lists by library.playlists.collectAsState()
                 val player by music.state.collectAsState()
                 val streaming by spotify.state.collectAsState()
-                CompositionLocalProvider(LocalArtwork provides library::artwork, LocalWaveform provides waveform::of) {
+                val view = LocalView.current
+                val buzz = remember(view) { { kind: Buzz -> if (haptics) ViewCompat.performHapticFeedback(view, kind.code) } }
+                CompositionLocalProvider(LocalBuzz provides buzz, LocalArtwork provides library::artwork, LocalWaveform provides waveform::of) {
                     LiftApp(
                         music = MusicState(songs, lists, player, mustOpenSettings, streaming, inRoom = ui.active), musicActions = musicActions,
                         connect = connectState(ui, found, shared), room = roomActions, friendLevel = { s.friendLevel },
@@ -241,7 +262,7 @@ class MainActivity : ComponentActivity() {
     private fun settingsState(ui: UiState, songs: LibraryState, boost: Int) = SettingsState(
         theme = theme, palette = palette, style = style, mic = ui.mic, micGainDb = ui.micGainDb, friendsGainDb = ui.friendsGainDb,
         musicBoostDb = boost, musicBoostRange = MusicPlayer.BOOST, musicAllowed = songs.allowed, folders = songs.folders, loudness = ui.loudness, duck = ui.duck, talkingDb = ui.talkingDb,
-        inRoom = ui.active, prefer5Ghz = prefer5Ghz, via = ui.via, batteryLimited = batteryLimited, version = BuildConfig.VERSION_NAME, messages = ui.log,
+        inRoom = ui.active, prefer5Ghz = prefer5Ghz, via = ui.via, batteryLimited = batteryLimited, version = BuildConfig.VERSION_NAME, messages = ui.log, haptics = haptics,
     )
 
     /** Phones differ in which of Android's screens they have. */
@@ -335,6 +356,7 @@ class MainActivity : ComponentActivity() {
         override fun setLoudness(settings: LoudnessSettings) { service?.setLoudness(settings) }
         override fun setDuck(settings: DuckSettings) { service?.setDuck(settings) }
         override fun setPrefer5Ghz(on: Boolean) { prefer5Ghz = on; store.prefer5Ghz = on }
+        override fun setHaptics(on: Boolean) { haptics = on; store.haptics = on }
         override fun setVia(via: Via) { service?.setVia(via) }
         override fun openBatterySettings() = open(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
         override fun shareMessages() {

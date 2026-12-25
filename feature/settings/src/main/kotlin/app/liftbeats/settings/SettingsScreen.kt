@@ -48,6 +48,7 @@ data class SettingsState(
     val batteryLimited: Boolean,
     val version: String,
     val messages: List<String>,
+    val haptics: Boolean = true,
 )
 
 interface SettingsActions {
@@ -65,22 +66,27 @@ interface SettingsActions {
     fun setLoudness(settings: LoudnessSettings)
     fun setDuck(settings: DuckSettings)
     fun setPrefer5Ghz(on: Boolean)
+    fun setHaptics(on: Boolean)
     fun setVia(via: Via)
     fun openBatterySettings()
     fun shareMessages()
 }
 
 @Composable
-fun SettingsScreen(state: SettingsState, actions: SettingsActions, modifier: Modifier = Modifier, onStats: () -> Unit = {}) = Column(
+fun SettingsScreen(state: SettingsState, actions: SettingsActions, modifier: Modifier = Modifier, onStats: () -> Unit = {}, onSpotify: () -> Unit = {}) = Column(
     modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Space.screen),
     verticalArrangement = Arrangement.spacedBy(Space.m),
 ) {
     ScreenTitle("Settings")
-    Panel { MediaRow("Your stats", "Talking, rooms and music", onStats, icon = LiftIcons.Stats) { Icon(LiftIcons.Forward, null) } }
+    Panel {
+        MediaRow("Your stats", "Talking, rooms and music", onStats, icon = LiftIcons.Stats) { Icon(LiftIcons.Forward, null) }
+        MediaRow("Spotify", "Connect and control it", onSpotify, icon = LiftIcons.Music) { Icon(LiftIcons.Forward, null) }
+    }
     SectionTitle("Appearance")
     Panel {
         Choices(ThemeMode.entries, state.theme, { it.label }, actions::setTheme)
         Colors(state.palette, isDark(state.theme), actions::setPalette)
+        SwitchRow("Vibration", state.haptics, actions::setHaptics, detail = "Short taps for music controls, switches and talking.")
     }
     SectionTitle("Style")
     Styles(state, actions::setStyle)

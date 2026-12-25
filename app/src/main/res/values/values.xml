@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Lift Beats Test</string>
+    <string name="app_name">Lift Beats</string>
     <color name="icon_background">#D4FF3A</color>
     <style name="Theme.LiftBeats" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@android:color/black</item>

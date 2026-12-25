@@ -20,7 +20,9 @@ import app.liftbeats.connect.ConnectScreen
 import app.liftbeats.connect.ConnectState
 import app.liftbeats.connect.JoinDialogs
 import app.liftbeats.connect.RoomStrip
+import app.liftbeats.design.Buzz
 import app.liftbeats.design.LiftIcons
+import app.liftbeats.design.LocalBuzz
 import app.liftbeats.design.Space
 import app.liftbeats.design.VoiceWave
 import app.liftbeats.design.isLowWindow
@@ -45,6 +47,7 @@ private const val PLAYLIST = "playlist/{id}"
 private const val PLAYER = "player"
 private const val QUEUE = "queue"
 private const val STATS = "stats"
+private const val SPOTIFY = "spotify"
 
 private fun NavHostController.openTab(tab: Tab) = navigate(tab.route) {
     popUpTo(graph.findStartDestination().id) { saveState = true }
@@ -67,6 +70,14 @@ fun LiftApp(
     LaunchedEffect(music.spotify.playing, music.player.playing) {
         if (music.player.playing) spotifyInFront = false else if (music.spotify.playing) spotifyInFront = true
     }
+    val openSpotify = { nav.navigate(SPOTIFY) { launchSingleTop = true } }
+    // Felt when someone joins, so nobody has to watch the screen for it.
+    val buzz = LocalBuzz.current
+    var people by remember { mutableIntStateOf(connect.members.size) }
+    LaunchedEffect(connect.members.size) {
+        if (connect.members.size > people) buzz(Buzz.DONE)
+        people = connect.members.size
+    }
     LaunchedEffect(notice) {
         if (notice != null) {
             snackbar.showSnackbar(notice, withDismissAction = true, duration = if (notice.length > 60) SnackbarDuration.Long else SnackbarDuration.Short)
@@ -88,7 +99,9 @@ fun LiftApp(
             val bars = @Composable { modifier: Modifier ->
                 Column(modifier.padding(horizontal = Space.m, vertical = Space.xs), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
                     if (connect.active && route != Tab.CONNECT.route) RoomStrip(connect, { nav.openTab(Tab.CONNECT) }, onMute = room::mute)
-                    if (spotifyInFront && music.spotify.title != null) SpotifyBar(music.spotify, musicActions)
+                    if ((spotifyInFront || music.player.song == null) && music.spotify.title != null) {
+                        if (route != SPOTIFY) SpotifyBar(music.spotify, musicActions, openSpotify)
+                    }
                     else if (music.player.song != null) MiniPlayer(music.player, musicActions, { nav.navigate(PLAYER) { launchSingleTop = true } })
                 }
             }
@@ -115,7 +128,7 @@ fun LiftApp(
                 composable(Tab.MUSIC.route) {
                     MusicScreen(
                         music, musicActions, { g, name -> nav.navigate("music/${g.name}/${Uri.encode(name)}") { launchSingleTop = true } },
-                        { id -> nav.navigate("playlist/$id") { launchSingleTop = true } },
+                        { id -> nav.navigate("playlist/$id") { launchSingleTop = true } }, onSpotify = openSpotify,
                     )
                 }
                 composable(GROUP) { entry ->
@@ -126,8 +139,9 @@ fun LiftApp(
                     PlaylistScreen(music, entry.arguments?.getString("id")?.toLongOrNull() ?: -1, musicActions, { nav.popBackStack(Tab.MUSIC.route, false) })
                 }
                 composable(Tab.CONNECT.route) { ConnectScreen(connect, room, Modifier.imePadding(), { nav.openTab(Tab.MUSIC) }) }
-                composable(Tab.SETTINGS.route) { SettingsScreen(settings, options, onStats = { nav.navigate(STATS) { launchSingleTop = true } }) }
+                composable(Tab.SETTINGS.route) { SettingsScreen(settings, options, onStats = { nav.navigate(STATS) { launchSingleTop = true } }, onSpotify = openSpotify) }
                 composable(STATS) { StatsScreen(stats, today, onClearStats, { nav.popBackStack(STATS, true) }) }
+                composable(SPOTIFY) { SpotifyScreen(music.spotify, musicActions, { nav.popBackStack(SPOTIFY, true) }) }
                 composable(PLAYER) {
                     PlayerScreen(music.player, musicActions, { nav.navigate(QUEUE) { launchSingleTop = true } }, { nav.popBackStack(PLAYER, true) })
                 }

@@ -11,13 +11,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import app.liftbeats.design.Buzz
+import app.liftbeats.design.LocalBuzz
 import app.liftbeats.library.clock
 import kotlin.math.abs
 
@@ -39,7 +39,7 @@ fun ScrubBar(songId: String?, position: Long, duration: Long, onSeek: (Long) -> 
     var drag by remember(songId) { mutableStateOf<Float?>(null) }
     var speed by remember { mutableFloatStateOf(1f) }
     val seek by rememberUpdatedState(onSeek)
-    val haptic = LocalHapticFeedback.current
+    val buzz by rememberUpdatedState(LocalBuzz.current)
     val played = MaterialTheme.colorScheme.primary
     val rest = MaterialTheme.colorScheme.outlineVariant
     val at = drag ?: if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
@@ -64,12 +64,12 @@ fun ScrubBar(songId: String?, position: Long, duration: Long, onSeek: (Long) -> 
                         if (!change.pressed) { finished = true; break }
                         val outside = abs(change.position.y - size.height / 2f) - size.height / 2f
                         val now = scrubSpeed(outside, size.height.toFloat())
-                        if (now != speed) { speed = now; haptic.performHapticFeedback(HapticFeedbackType.SegmentTick) }
+                        if (now != speed) { speed = now; buzz(Buzz.TICK) }
                         spot = (spot + change.positionChange().x / size.width * now).coerceIn(0f, 1f)
                         drag = spot
                         change.consume()
                     }
-                    if (finished) seek((spot * duration).toLong())
+                    if (finished) { seek((spot * duration).toLong()); buzz(Buzz.TICK) }
                     drag = null
                     speed = 1f
                 }

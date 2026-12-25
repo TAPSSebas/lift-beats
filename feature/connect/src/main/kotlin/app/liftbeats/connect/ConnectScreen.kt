@@ -213,7 +213,7 @@ fun JoinDialogs(state: ConnectState, actions: ConnectActions) {
 
 @Composable
 private fun Room(state: ConnectState, actions: ConnectActions, onMusic: () -> Unit) {
-    if (state.openMic) MuteButton(state, actions::mute) else TalkButton(state, actions::hold)
+    if (state.openMic) MuteButton(state, talkBuzz(actions::mute)) else TalkButton(state, actions::hold)
     Panel {
         SwitchRow("Open microphone", state.openMic, actions::openMic, detail = "Talk without holding the button. Silence is not sent.")
         if (state.echoRisk) Text("Sound is on the loudspeaker, so friends may hear an echo. Use earbuds, or hold to talk.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
@@ -265,9 +265,20 @@ private fun Room(state: ConnectState, actions: ConnectActions, onMusic: () -> Un
     }
 }
 
+/** Muting feels the same as letting go of the talk button, and unmuting the same as holding it. */
+@Composable
+private fun talkBuzz(onMute: (Boolean) -> Unit): (Boolean) -> Unit {
+    val buzz = LocalBuzz.current
+    return { muted -> onMute(muted); buzz(if (muted) Buzz.TALK_END else Buzz.TALK) }
+}
+
 @Composable
 private fun TalkButton(state: ConnectState, onHold: (Boolean) -> Unit) {
-    val hold by rememberUpdatedState(onHold)
+    val buzz = LocalBuzz.current
+    val hold by rememberUpdatedState { on: Boolean ->
+        onHold(on)
+        if (!state.onCall) buzz(if (on) Buzz.TALK else Buzz.TALK_END)
+    }
     val live = state.micLive
     val scheme = MaterialTheme.colorScheme
     Row(
@@ -349,7 +360,8 @@ fun RoomStrip(state: ConnectState, onOpen: () -> Unit, modifier: Modifier = Modi
                 if (live) "Microphone live" else if (state.openMic && state.muted) "You are muted" else state.status,
                 Modifier.weight(1f).padding(start = Space.s), style = MaterialTheme.typography.bodyLarge,
             )
-            if (state.openMic) TextButton({ onMute(!state.muted) }, colors = ButtonDefaults.textButtonColors(contentColor = LocalContentColor.current)) { Text(if (state.muted) "Unmute" else "Mute") }
+            val mute = talkBuzz(onMute)
+            if (state.openMic) TextButton({ mute(!state.muted) }, colors = ButtonDefaults.textButtonColors(contentColor = LocalContentColor.current)) { Text(if (state.muted) "Unmute" else "Mute") }
         }
     }
 }

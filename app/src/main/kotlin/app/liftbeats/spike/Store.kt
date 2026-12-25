@@ -47,6 +47,10 @@ class Store(context: Context) {
         get() = prefs.getBoolean("prefer_5ghz", false)
         set(v) = prefs.edit { putBoolean("prefer_5ghz", v) }
 
+    var haptics: Boolean
+        get() = prefs.getBoolean("haptics", true)
+        set(v) = prefs.edit { putBoolean("haptics", v) }
+
     var via: Via
         get() = Via.entries.firstOrNull { it.name == prefs.getString("via", null) } ?: Via.AUTO
         set(v) = prefs.edit { putString("via", v.name) }

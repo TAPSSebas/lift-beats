@@ -71,14 +71,22 @@ class SpotifyTest {
             override fun openSpotify() { calls += "open" }
         }
         rule.setContent { PretendApp(ThemeMode.DARK, Palette.VOLT, AppStyle.SMOOTH, ConnectState("Me", "Not connected"), music, actions) }
-        rule.onNodeWithText("Spotify").performScrollTo().performClick(); rule.onNodeWithText("Spotify is not installed").assertExists()
-        music = music.copy(spotify = SpotifyState(installed = true)); rule.onNodeWithText("Turn on access").performClick()
+        rule.onNodeWithText("Spotify").assertDoesNotExist()
+        rule.onNode(hasText("Settings") and isSelectable()).performClick(); rule.onNodeWithText("Connect and control it").performClick()
+        rule.onNodeWithText("Spotify is not installed").assertExists(); rule.onNodeWithContentDescription("Back").performClick()
+        music = music.copy(spotify = SpotifyState(installed = true))
+        // On screen straight away, without scrolling.
+        rule.onNode(hasText("Music") and isSelectable()).performClick(); rule.onNodeWithText("Tap to connect").assertIsDisplayed().performClick()
+        rule.onNodeWithText("Turn on access").performClick()
         rule.waitForIdle(); rule.onRoot().captureToImage().asAndroidBitmap().saveAs("spotify-off")
         music = music.copy(spotify = SpotifyState(true, true, "Far Away", "Somebody", playing = true), player = music.player.copy(playing = false))
-        rule.onNodeWithText("Spotify: Somebody").assertIsDisplayed()
+        rule.onNodeWithText("Spotify: Somebody").assertDoesNotExist() // The page itself has the controls.
+        rule.onNodeWithText("Open Spotify").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Back").performScrollTo().performClick(); rule.onNodeWithText("Spotify: Somebody").assertIsDisplayed()
         rule.onRoot().captureToImage().asAndroidBitmap().saveAs("spotify-on")
         rule.onNodeWithText("Spotify: Somebody").performClick()
-        rule.onAllNodesWithContentDescription("Pause").onLast().performClick(); assertEquals(listOf("connect", "open", "pause"), calls)
+        rule.onNodeWithContentDescription("Pause").performScrollTo().performClick(); assertEquals(listOf("connect", "open", "pause"), calls)
+        rule.onNodeWithContentDescription("Back").performScrollTo().performClick()
         // Whichever played last keeps the bar.
         music = music.copy(spotify = music.spotify.copy(playing = false)); rule.onNodeWithText("Spotify: Somebody").assertIsDisplayed()
         music = music.copy(player = music.player.copy(playing = true)); rule.onNodeWithText("Spotify: Somebody").assertDoesNotExist()

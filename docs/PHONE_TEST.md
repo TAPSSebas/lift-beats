@@ -92,10 +92,17 @@ While a friend talks, the line at the top of the app should become moving waves:
 
 ## Spotify (from 0.8)
 
-1. In Music, open **Spotify** and tap **Turn on access**. If Android says it is restricted, follow the steps on that screen.
+1. In Music, tap **Spotify** near the top (or Settings, **Spotify**), then **Turn on access**. If Android says "App was denied access", follow steps 2 and 3 on that screen.
 2. Play a song in Spotify and return. The title should appear, and pause and skip should work.
 3. In a room, have a friend talk. Note whether Spotify gets quieter, pauses, or does not react, and whether it recovers.
 4. Talk yourself with Bluetooth earbuds in. Spotify should keep its quality.
+
+## Vibration (from 1.0.1)
+
+1. Tap play and skip, drag through a song, flip a switch, and hold **Hold to talk**. Each should give one short tap, with talking the firmest. Opening pages, scrolling and typing should give none.
+2. If nothing vibrates, check Android's own touch vibration setting, because Lift Beats follows it.
+3. In a room, have a friend listen while you press **Hold to talk**. Note whether they hear the vibration.
+4. Settings > Appearance > **Vibration** turns it all off.
 
 ## Volume settings
 

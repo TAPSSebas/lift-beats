@@ -154,6 +154,10 @@ Lift Beats controls the installed Spotify app through Android's media sessions. 
 - **Lowering:** while a friend talks, the app asks Android for ducking focus. Android or Spotify decides how much quieter it gets, or may pause it **[test]**. The dB setting and music boost cannot reach Spotify's sound.
 - **Microphone:** Spotify counts as music, so the Automatic choice protects its quality too. With the choice set to Earbuds, Spotify's sound may move to another output while talking, because only Spotify can route it **[test]**.
 
+### Vibration
+
+`core:design` lists every vibration in `Buzz`, and screens ask for one through `LocalBuzz`. Only `MainActivity` turns them into Android's haptic constants, so the phone maker's tuning and the user's touch vibration setting apply, and no vibrate permission is needed. How strong they feel differs per phone **[test]**.
+
 ### Shared queue
 
 Everyone in a room can add songs, and all phones play the same one at the same moment. `link:jam` holds the logic and knows nothing about Android.

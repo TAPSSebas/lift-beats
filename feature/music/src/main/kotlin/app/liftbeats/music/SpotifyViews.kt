@@ -1,8 +1,11 @@
 package app.liftbeats.music
 
+import android.os.Build
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -16,12 +19,12 @@ import app.liftbeats.design.*
 import app.liftbeats.player.SpotifyState
 import kotlinx.coroutines.delay
 
-/** What Spotify plays, in the place of the mini-player. Tapping it opens Spotify itself. */
+/** What Spotify plays, in the place of the mini-player. Tapping it opens the page with all controls. */
 @Composable
-fun SpotifyBar(state: SpotifyState, actions: MusicActions, modifier: Modifier = Modifier) {
+fun SpotifyBar(state: SpotifyState, actions: MusicActions, onOpen: () -> Unit, modifier: Modifier = Modifier) {
     val title = state.title ?: return
     StyledSurface(modifier.fillMaxWidth()) {
-        Row(Modifier.clickable(onClickLabel = "Open Spotify", onClick = actions::openSpotify).padding(Space.s), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.clickable(onClickLabel = "Open Spotify controls", onClick = onOpen).padding(Space.s), verticalAlignment = Alignment.CenterVertically) {
             SpotifyCover(state, Modifier.size(44.dp).clip(MaterialTheme.shapes.small))
             Column(Modifier.weight(1f).padding(horizontal = Space.m)) {
                 Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -30,8 +33,8 @@ fun SpotifyBar(state: SpotifyState, actions: MusicActions, modifier: Modifier = 
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
-            IconButton(actions::spotifyPlayPause) { PlayPauseIcon(state.playing) }
-            IconButton(actions::spotifyNext) { Icon(LiftIcons.Next, "Next song") }
+            IconButton(buzzing(Buzz.TAP, actions::spotifyPlayPause)) { PlayPauseIcon(state.playing) }
+            IconButton(buzzing(Buzz.TAP, actions::spotifyNext)) { Icon(LiftIcons.Next, "Next song") }
         }
     }
 }
@@ -43,19 +46,48 @@ private fun SpotifyCover(state: SpotifyState, modifier: Modifier) {
     else Image(remember(cover) { cover.asImageBitmap() }, null, modifier, contentScale = ContentScale.Crop)
 }
 
+/** The way in from the Music screen. */
 @Composable
-internal fun SpotifyPanel(state: SpotifyState, actions: MusicActions) = Panel(Modifier.padding(vertical = Space.m)) {
+internal fun SpotifyRow(state: SpotifyState, onOpen: () -> Unit) = MediaRow(
+    "Spotify",
+    when {
+        !state.allowed -> "Tap to connect"
+        state.title == null -> "Connected, nothing playing"
+        else -> listOf(state.title!!, state.artist).filter { it.isNotBlank() }.joinToString(", ")
+    },
+    onOpen, icon = LiftIcons.Music,
+) { Icon(LiftIcons.Forward, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+
+@Composable
+fun SpotifyScreen(state: SpotifyState, actions: MusicActions, onBack: () -> Unit, modifier: Modifier = Modifier) =
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Space.screen)) {
+        IconButton(onBack, Modifier.offset(x = (-12).dp)) { Icon(LiftIcons.Back, "Back") }
+        ScreenTitle("Spotify")
+        SpotifyPanel(state, actions)
+    }
+
+@Composable
+private fun Step(number: Int, text: String) = Text("$number. $text", style = MaterialTheme.typography.bodyLarge)
+
+@Composable
+private fun SpotifyPanel(state: SpotifyState, actions: MusicActions) = Panel(Modifier.padding(vertical = Space.m)) {
     when {
         !state.installed -> {
             Text("Spotify is not installed", style = MaterialTheme.typography.titleMedium)
             Quiet("Install the Spotify app and sign in there. Then you can control it from here.")
         }
         !state.allowed -> {
-            Text("Control Spotify from here", style = MaterialTheme.typography.titleMedium)
-            Quiet("Android calls this notification access. Lift Beats uses it to show and control what Spotify plays. It has asked Android not to send it any notifications.")
+            Text("Connect Spotify", style = MaterialTheme.typography.titleMedium)
+            Quiet("You only do this once. Android calls it notification access and warns that the app can read your notifications. Lift Beats has asked Android not to send it any, and only uses it to control Spotify.")
+            Step(1, "Tap the button, then turn on Allow notification access.")
             PrimaryButton("Turn on access", actions::connectSpotify, Modifier.fillMaxWidth())
-            Quiet("If Android says the setting is restricted: open App info, tap the three dots at the top, choose Allow restricted settings, then try again.")
-            QuietButton("Open App info", actions::openAppInfo, Modifier.fillMaxWidth())
+            if (Build.VERSION.SDK_INT >= 33) {
+                Text("Did Android refuse?", style = MaterialTheme.typography.titleMedium)
+                Quiet("Android blocks this at first for apps that do not come from the Play Store. It then says \"App was denied access\" or \"Restricted setting\". Do step 1 first, or the choice in step 2 will not be there.")
+                Step(2, "Open App info, tap the three dots at the top right, and choose Allow restricted settings.")
+                QuietButton("Open App info", actions::openAppInfo, Modifier.fillMaxWidth())
+                Step(3, "Come back here and do step 1 again.")
+            }
         }
         else -> {
             if (state.title == null) {
@@ -71,9 +103,9 @@ internal fun SpotifyPanel(state: SpotifyState, actions: MusicActions) = Panel(Mo
                     ScrubBar(null, position, state.durationMs, { position = it; actions.spotifySeek(it) }, Modifier.fillMaxWidth())
                 }
                 Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly, Alignment.CenterVertically) {
-                    IconButton(actions::spotifyPrevious, Modifier.size(56.dp)) { Icon(LiftIcons.Previous, "Previous song", Modifier.size(32.dp)) }
-                    FilledIconButton(actions::spotifyPlayPause, Modifier.size(64.dp), shape = LocalAppStyle.current.buttonShape) { PlayPauseIcon(state.playing, Modifier.size(32.dp)) }
-                    IconButton(actions::spotifyNext, Modifier.size(56.dp)) { Icon(LiftIcons.Next, "Next song", Modifier.size(32.dp)) }
+                    IconButton(buzzing(Buzz.TAP, actions::spotifyPrevious), Modifier.size(56.dp)) { Icon(LiftIcons.Previous, "Previous song", Modifier.size(32.dp)) }
+                    FilledIconButton(buzzing(Buzz.TAP, actions::spotifyPlayPause), Modifier.size(64.dp), shape = LocalAppStyle.current.buttonShape) { PlayPauseIcon(state.playing, Modifier.size(32.dp)) }
+                    IconButton(buzzing(Buzz.TAP, actions::spotifyNext), Modifier.size(56.dp)) { Icon(LiftIcons.Next, "Next song", Modifier.size(32.dp)) }
                 }
             }
             QuietButton("Open Spotify", actions::openSpotify, Modifier.fillMaxWidth())

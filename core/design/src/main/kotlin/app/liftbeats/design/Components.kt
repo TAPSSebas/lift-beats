@@ -58,7 +58,7 @@ fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> 
 
 @Composable
 fun SwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, detail: String? = null) = Row(
-    modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(checked, role = Role.Switch, onValueChange = onChange),
+    modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(checked, role = Role.Switch, onValueChange = buzzing(onChange)),
     verticalAlignment = Alignment.CenterVertically,
 ) {
     Column(Modifier.weight(1f)) {
@@ -123,9 +123,14 @@ fun StatusDot(color: Color, modifier: Modifier = Modifier) {
 /** A slider for whole numbers, with its value in words above it. */
 @Composable
 fun LevelSlider(title: String, shown: String, value: Int, range: IntRange, onChange: (Int) -> Unit) {
+    val buzz = LocalBuzz.current
     InfoRow(title, shown)
     Slider(
-        value.toFloat(), { onChange(it.roundToInt()) },
+        value.toFloat(),
+        {
+            val next = it.roundToInt()
+            if (next != value) { onChange(next); if (next == 0 || next == range.first || next == range.last) buzz(Buzz.TICK) }
+        },
         Modifier.semantics { contentDescription = title; stateDescription = shown },
         valueRange = range.first.toFloat()..range.last.toFloat(),
         colors = SliderDefaults.colors(inactiveTrackColor = MaterialTheme.colorScheme.outlineVariant),
