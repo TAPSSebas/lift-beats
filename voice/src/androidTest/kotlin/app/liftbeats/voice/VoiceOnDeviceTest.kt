@@ -30,7 +30,10 @@ class VoiceOnDeviceTest {
     @Test fun opusKeepsSoundAndRecoversALostFrame() {
         OpusEncoder().use { enc -> OpusDecoder().use { dec ->
             val out = ShortArray(FRAME_SAMPLES)
-            val packets = List(30) { enc.encode(tone(it))!! }
+            val plain = List(30) { enc.encode(tone(it))!! }
+            // Tagged as they are sent, so this also shows that the decoder skips the tag.
+            val packets = plain.map { LevelTag.add(it, -15f) }
+            assertTrue(packets.indices.all { packets[it].size == plain[it].size + 4 && LevelTag.read(packets[it]) == -15f })
             assertTrue("packets are compact", packets.all { it.size in 1..200 })
             for (i in 0 until 20) assertTrue(dec.decode(packets[i], out))
             assertTrue("tone survives, rms ${out.rms()}", out.rms() > 3000)

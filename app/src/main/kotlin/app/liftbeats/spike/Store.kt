@@ -51,6 +51,19 @@ class Store(context: Context) {
         get() = prefs.getBoolean("haptics", true)
         set(v) = prefs.edit { putBoolean("haptics", v) }
 
+    /** Three choices about the microphone. The filters only work on an open microphone. */
+    var voiceFilter: Boolean
+        get() = prefs.getBoolean("voice_filter", true)
+        set(v) = prefs.edit { putBoolean("voice_filter", v) }
+
+    var echoGuard: Boolean
+        get() = prefs.getBoolean("echo_guard", true)
+        set(v) = prefs.edit { putBoolean("echo_guard", v) }
+
+    var earbudTalk: Boolean
+        get() = prefs.getBoolean("earbud_talk", false)
+        set(v) = prefs.edit { putBoolean("earbud_talk", v) }
+
     var via: Via
         get() = Via.entries.firstOrNull { it.name == prefs.getString("via", null) } ?: Via.AUTO
         set(v) = prefs.edit { putString("via", v.name) }

@@ -2,7 +2,7 @@
 
 An Android app for listening to your own music while talking to friends nearby, with no internet, mobile data, accounts or servers.
 
-**Version 1.0.1.** [Download it here](https://github.com/TAPSSebas/lift-beats/releases/latest) (7 MB). It needs a 64-bit ARM phone with Android 12 or newer.
+**Version 1.1.** [Download it here](https://github.com/TAPSSebas/lift-beats/releases/latest) (7 MB). It needs a 64-bit ARM phone with Android 12 or newer.
 
 Everything below is built and passes automatic tests on a virtual phone. Voice over Bluetooth, earbuds, range and battery life have not been tested on real phones yet.
 
@@ -14,6 +14,8 @@ Everything below is built and passes automatic tests on a virtual phone. Voice o
 - Optional control of the Spotify app: see what plays, pause, skip and scrub (not tested with the real Spotify yet)
 - Rooms over Wi-Fi or Bluetooth, joined with an invite link, a QR code, or by finding them nearby and comparing a code
 - Encrypted live voice for up to 5 phones, with hold-to-talk or an open microphone that skips silence
+- A voice filter for the open microphone, and echo removal for friends who stand close together
+- Talking with the earbud button, or with the whole screen as one big talk button
 - Mute, and a separate volume and mute for each friend
 - Automatic reconnection
 - Music that can get quieter while a friend talks (3 to 30 dB, or off) and pauses for phone calls

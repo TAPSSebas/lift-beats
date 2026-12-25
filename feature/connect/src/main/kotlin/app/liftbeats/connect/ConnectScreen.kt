@@ -59,8 +59,10 @@ data class ConnectState(
     val microphone: String = "off",
     val output: String = "none",
     val shared: SharedMusic = SharedMusic(),
+    /** The full-screen button is open, so only touching it talks. */
+    val pushOnly: Boolean = false,
 ) {
-    val micLive get() = active && !onCall && if (openMic) !muted else holding
+    val micLive get() = active && !onCall && if (openMic && !pushOnly) !muted || holding else holding
     /** An open microphone next to a loudspeaker sends friends their own voices back. */
     val echoRisk get() = active && openMic && !muted && output == "Loudspeaker"
 }
@@ -86,6 +88,8 @@ interface ConnectActions {
     fun hold(on: Boolean)
     fun openMic(on: Boolean)
     fun mute(on: Boolean)
+    /** Opens or closes the full-screen talk button. */
+    fun bigButton(open: Boolean)
     fun setFriend(name: String, sound: FriendSound)
     fun look(on: Boolean)
     fun askToJoin(key: String)
@@ -214,6 +218,7 @@ fun JoinDialogs(state: ConnectState, actions: ConnectActions) {
 @Composable
 private fun Room(state: ConnectState, actions: ConnectActions, onMusic: () -> Unit) {
     if (state.openMic) MuteButton(state, talkBuzz(actions::mute)) else TalkButton(state, actions::hold)
+    QuietButton("Full-screen talk button", { actions.bigButton(true) }, Modifier.fillMaxWidth(), LiftIcons.Mic)
     Panel {
         SwitchRow("Open microphone", state.openMic, actions::openMic, detail = "Talk without holding the button. Silence is not sent.")
         if (state.echoRisk) Text("Sound is on the loudspeaker, so friends may hear an echo. Use earbuds, or hold to talk.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)

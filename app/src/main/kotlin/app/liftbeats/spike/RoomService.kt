@@ -1,5 +1,9 @@
 package app.liftbeats.spike
 
+import app.liftbeats.voice.ButtonTalk
+import app.liftbeats.player.HeadsetButton
+import android.media.session.PlaybackState
+import android.media.session.MediaSession
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -81,6 +85,11 @@ data class UiState(
     val drops: Int = 0,
     val openMic: Boolean = false,
     val holding: Boolean = false,
+    /** The full-screen button is open: an open microphone waits, and only touching the screen talks. */
+    val pushOnly: Boolean = false,
+    val voiceFilter: Boolean = true,
+    val echoGuard: Boolean = true,
+    val earbudTalk: Boolean = false,
     /** Friends who can be heard right now. */
     val talking: Set<Int> = emptySet(),
     val hosting: Boolean = false,
@@ -100,7 +109,7 @@ data class UiState(
     val log: List<String> = emptyList(),
 ) {
     val friendTalking get() = talking.isNotEmpty()
-    val micLive get() = active && !onCall && if (openMic) !muted else holding
+    val micLive get() = active && !onCall && if (openMic && !pushOnly) !muted || holding else holding
 }
 
 /** Keeps the connection and voice alive with the screen off. Music has its own service. */
@@ -128,6 +137,9 @@ class RoomService : Service() {
     /** Set by the activity. Fast updates only run while someone can see them. */
     @Volatile var visible = false
     private var engine: VoiceEngine? = null
+    private val button = ButtonTalk()
+    private var buttonSession: MediaSession? = null
+    private var buttonWatch: Job? = null
     private var job: Job? = null
     private var report: File? = null
     @Volatile private var session: Session? = null
@@ -152,6 +164,7 @@ class RoomService : Service() {
         setLoudness(store.loudness)
         setMic(store.mic)
         _ui.update { it.copy(duck = store.duck, micGainDb = store.micGainDb, friendsGainDb = store.friendsGainDb) }
+        _ui.update { it.copy(voiceFilter = store.voiceFilter, echoGuard = store.echoGuard, earbudTalk = store.earbudTalk) }
         _ui.update { it.copy(via = store.via, openToNearby = store.openToNearby) }
         nearby = Nearby(this, ::log)
         audio = getSystemService(AudioManager::class.java)
@@ -448,7 +461,7 @@ class RoomService : Service() {
                 active = true, stats = null, elapsedSec = 0, drops = 0, talking = emptySet(), hosting = false,
                 // A microphone that stays open starts muted, so nobody is heard by surprise.
                 muted = store.openMic, log = emptyList(),
-                inviteCode = null, members = emptyList(), openMic = store.openMic, holding = false,
+                inviteCode = null, members = emptyList(), openMic = store.openMic, holding = false, pushOnly = false,
             )
         }
         nearby.stopLooking()
@@ -473,7 +486,10 @@ class RoomService : Service() {
                     // Music must follow the earbuds onto the call-style link, or it could jump to the loudspeaker.
                     onRoute = { device -> scope.launch { music.setOutput(device) } },
                     meter = meter,
-                ).also { it.micChoice = store.mic; it.micGainDb = store.micGainDb; it.friendsGainDb = store.friendsGainDb; it.musicPlaying = anyMusic(); it.start() }
+                ).also { it.micChoice = store.mic; it.micGainDb = store.micGainDb; it.friendsGainDb = store.friendsGainDb; it.musicPlaying = anyMusic()
+                    it.voicesOnly = store.voiceFilter; it.echoGuard = store.echoGuard; it.start()
+                }
+                applyButton()
                 applyTalk()
                 block(l)
             } catch (e: LinkException) {
@@ -491,6 +507,7 @@ class RoomService : Service() {
                 levels.cancel()
                 engine?.stop()
                 engine = null
+                closeButton()
                 shared.close()
                 StatsKeeper.get(this@RoomService).saveNow()
                 music.setOutput(null)
@@ -502,7 +519,7 @@ class RoomService : Service() {
                 if (wifiLock.isHeld) wifiLock.release()
                 if (wake.isHeld) wake.release()
                 _ui.update {
-                    it.copy(active = false, status = withoutAddresses(ended), members = emptyList(), inviteCode = null, talkingDb = null, openMic = false, holding = false, hosting = false, requests = emptyList())
+                    it.copy(active = false, status = withoutAddresses(ended), members = emptyList(), inviteCode = null, talkingDb = null, openMic = false, holding = false, pushOnly = false, hosting = false, requests = emptyList())
                 }
                 stopIfIdle()
             }
@@ -537,7 +554,7 @@ class RoomService : Service() {
     private fun tellStatus() {
         val u = _ui.value
         val s = session
-        if (s != null) scope.launch(Dispatchers.IO) { s.setStatus(u.openMic && u.muted, u.onCall) }
+        if (s != null) scope.launch(Dispatchers.IO) { s.setStatus(u.openMic && u.muted && !u.pushOnly, u.onCall) }
         refreshNotification()
     }
 
@@ -552,6 +569,57 @@ class RoomService : Service() {
         members.forEach { m -> (_ui.value.friends[m.name] ?: FriendSound()).let { e.setFriend(m.id, it.gainDb, it.muted) } }
     }
     fun setHolding(on: Boolean) { _ui.update { it.copy(holding = on) }; applyTalk() }
+
+    fun setPushOnly(on: Boolean) { button.stop(); _ui.update { it.copy(pushOnly = on, holding = false) }; applyTalk(); tellStatus() }
+
+    fun setVoiceFilter(on: Boolean) { store.voiceFilter = on; engine?.voicesOnly = on; _ui.update { it.copy(voiceFilter = on) } }
+    fun setEchoGuard(on: Boolean) { store.echoGuard = on; engine?.echoGuard = on; _ui.update { it.copy(echoGuard = on) } }
+    fun setEarbudTalk(on: Boolean) { store.earbudTalk = on; _ui.update { it.copy(earbudTalk = on) }; applyButton() }
+
+    /**
+     * Takes the earbud button from the music while a room is open. Android offers it to whichever app last
+     * made sound, so this service needs a media session of its own for when no song was played yet.
+     */
+    private fun applyButton() {
+        if (!_ui.value.active || !store.earbudTalk) return closeButton()
+        HeadsetButton.talk = ::onEarbud
+        if (buttonSession == null) buttonSession = MediaSession(this, "liftbeats-talk").apply {
+            setCallback(object : MediaSession.Callback() {
+                override fun onMediaButtonEvent(intent: Intent) = HeadsetButton.handle(intent) || super.onMediaButtonEvent(intent)
+            })
+            setPlaybackState(PlaybackState.Builder().setActions(PlaybackState.ACTION_PLAY_PAUSE).setState(PlaybackState.STATE_PAUSED, 0, 0f).build())
+            isActive = true
+        }
+    }
+
+    private fun closeButton() {
+        HeadsetButton.talk = null
+        buttonWatch?.cancel()
+        if (button.talking) { button.stop(); setHolding(false) }
+        buttonSession?.release()
+        buttonSession = null
+    }
+
+    private fun onEarbud(down: Boolean) {
+        val u = _ui.value
+        if (u.openMic && !u.pushOnly) { if (down) { setMuted(!u.muted); engine?.cue(!_ui.value.muted) }; return }
+        val before = button.talking
+        button.onButton(down, SystemClock.elapsedRealtime())
+        if (button.talking != before) { setHolding(button.talking); engine?.cue(button.talking) } else applyTalk()
+        buttonWatch?.cancel()
+        // Without a finger on it, a forgotten microphone has to close by itself.
+        if (button.latched) buttonWatch = scope.launch {
+            var quiet = 0
+            repeat(MAX_LATCHED_SEC) {
+                delay(1_000)
+                quiet = if (engine?.sending == true) 0 else quiet + 1
+                if (quiet >= QUIET_LATCHED_SEC) return@launch endLatched()
+            }
+            endLatched()
+        }
+    }
+
+    private fun endLatched() { button.stop(); setHolding(false); engine?.cue(false) }
 
     fun setMic(choice: MicChoice) {
         store.mic = choice
@@ -577,7 +645,7 @@ class RoomService : Service() {
         _ui.update { it.copy(loudness = s) }
     }
 
-    private fun applyTalk() { with(_ui.value) { engine?.setTalking(micLive, skipSilence = openMic) }; applyDuck() }
+    private fun applyTalk() { with(_ui.value) { engine?.setTalking(micLive, skipSilence = openMic && !pushOnly || button.latched) }; applyDuck() }
 
     private fun setFriendsTalking(ids: Set<Int>) {
         _ui.update { it.copy(talking = ids) }
@@ -679,6 +747,8 @@ class RoomService : Service() {
     }
 
     companion object {
+        private const val MAX_LATCHED_SEC = 120
+        private const val QUIET_LATCHED_SEC = 6
         private val CLOCK = DateTimeFormatter.ofPattern("HH:mm:ss")
         private const val CHANNEL = "session"
         private const val REQUESTS = "requests"

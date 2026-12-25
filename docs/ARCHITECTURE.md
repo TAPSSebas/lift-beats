@@ -97,6 +97,18 @@ host relay -> decrypt -> jitter buffer -> Opus decode -> mix friends -> speaker/
 - **Target delay:** under 150 ms mouth to ear with wired headphones or the speaker **[test]**. Bluetooth headphones add their own delay, which the app cannot remove.
 - **Group size:** designed for up to 5 phones. Only the sizes we test will be advertised.
 
+### Voices only, and friends nearby (version 1.1)
+
+Both work on an open microphone and can be switched off. They are small calculations in Kotlin, without a model or library.
+
+- **Voices only** (`VoiceDetector`): the gate opens once the deep and the bright part of the sound repeat together at the pitch of a voice for 60 ms. The 120 ms before that is kept and sent along. In simulations with speech it kept over 97% of the words, and blocked about 80% of synthetic metal clangs, all of which passed before. It does not clean noise that sounds while someone talks, and other people's voices and sung music still count as voices.
+- **Friends nearby** (`EchoGuard`): with two open microphones close together, a voice reaches both phones and the second one sends it back. Noise suppression cannot help, because it is a real voice. Each phone compares the last second of what it recorded with what each friend sends. The same quick changes inside words, with the same delay several times in a row, mean that the friend is nearby. From then on the microphone that hears a voice loudest wins: the other phone stops sending it, and the owner's phone does not play what still arrives. In simulations the own voice came back 98% of the time without it, and at most 5% after ten seconds with it. When two people nearby talk at once, some words are lost **[test]**.
+- Microphone boosts would spoil that comparison, so each packet carries the level from before the boost, as an extension in Opus padding (`LevelTag`). Older versions skip it.
+
+### Earbud button
+
+Earbud buttons reach the app through Android's media session, or as a key when the app is on screen. Android keeps a long press of the play button for its assistant when the app is in the background, and most Bluetooth earbuds only report a finished press. So `ButtonTalk` accepts both: hold and let go, or press once to start and once to stop. A press that was not ended closes after six seconds of silence. While earbuds use their own microphone over classic Bluetooth, they may send the button as a phone-call command, which apps cannot see **[test]**.
+
 ### Encryption
 
 A standard Noise handshake from an existing library, not home-made cryptography, sets up keys between phones. The QR code carries the host's key, so a stranger on the network cannot impersonate the host. On connections made without a QR code, both people compare a short code. The host relays audio and is trusted by the group.

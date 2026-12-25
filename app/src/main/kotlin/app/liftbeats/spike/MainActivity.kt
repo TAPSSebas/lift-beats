@@ -1,5 +1,6 @@
 package app.liftbeats.spike
 
+import android.annotation.SuppressLint
 import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
@@ -14,6 +15,7 @@ import android.os.Bundle
 import android.os.IBinder
 import android.os.PowerManager
 import android.provider.Settings
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -51,6 +53,7 @@ import app.liftbeats.music.LocalArtwork
 import app.liftbeats.music.LocalWaveform
 import app.liftbeats.music.MusicActions
 import app.liftbeats.music.MusicState
+import app.liftbeats.player.HeadsetButton
 import app.liftbeats.player.MusicPlayer
 import app.liftbeats.player.Repeat
 import app.liftbeats.player.Spotify
@@ -228,6 +231,10 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** Wired earbuds deliver their button to the app on screen, including how long it is held. */
+    @SuppressLint("RestrictedApi") // A false alarm: this is Android's own public method, which androidx only overrides.
+    override fun dispatchKeyEvent(event: KeyEvent) = HeadsetButton.handle(event) || super.dispatchKeyEvent(event)
+
     override fun onStop() { service?.visible = false; StatsKeeper.get(this).saveNow(); super.onStop() }
 
     override fun onStart() {
@@ -244,7 +251,7 @@ class MainActivity : ComponentActivity() {
     private fun connectState(ui: UiState, found: List<FoundRoom>, shared: SharedState) = ConnectState(
         name = name, status = ui.status, active = ui.active, canRejoin = !ui.active && store.lastHost != null,
         inviteCode = ui.inviteCode, members = ui.members, onCall = ui.onCall, openMic = ui.openMic, holding = ui.holding,
-        friendTalking = ui.friendTalking, muted = ui.muted, hosting = ui.hosting, talking = ui.talking, friends = ui.friends,
+        friendTalking = ui.friendTalking, muted = ui.muted, pushOnly = ui.pushOnly, hosting = ui.hosting, talking = ui.talking, friends = ui.friends,
         looking = looking, openToNearby = ui.openToNearby, requests = ui.requests, pairing = ui.pairing,
         // One room can be seen over Wi-Fi and Bluetooth at once. Wi-Fi is the better way in.
         nearby = found.filter { it.host != null }.sortedBy { it.overBluetooth }.distinctBy { it.tag.toList() }.map {
@@ -263,6 +270,7 @@ class MainActivity : ComponentActivity() {
         theme = theme, palette = palette, style = style, mic = ui.mic, micGainDb = ui.micGainDb, friendsGainDb = ui.friendsGainDb,
         musicBoostDb = boost, musicBoostRange = MusicPlayer.BOOST, musicAllowed = songs.allowed, folders = songs.folders, loudness = ui.loudness, duck = ui.duck, talkingDb = ui.talkingDb,
         inRoom = ui.active, prefer5Ghz = prefer5Ghz, via = ui.via, batteryLimited = batteryLimited, version = BuildConfig.VERSION_NAME, messages = ui.log, haptics = haptics,
+        voiceFilter = ui.voiceFilter, echoGuard = ui.echoGuard, earbudTalk = ui.earbudTalk,
     )
 
     /** Phones differ in which of Android's screens they have. */
@@ -329,6 +337,7 @@ class MainActivity : ComponentActivity() {
         override fun hold(on: Boolean) { service?.setHolding(on) }
         override fun openMic(on: Boolean) { service?.setOpenMic(on) }
         override fun mute(on: Boolean) { service?.setMuted(on) }
+        override fun bigButton(open: Boolean) { service?.setPushOnly(open) }
         override fun setFriend(name: String, sound: FriendSound) { service?.setFriend(name, sound) }
         override fun look(on: Boolean) = if (on) withPermissions { this@MainActivity.look(true) } else this@MainActivity.look(false)
         override fun askToJoin(key: String) {
@@ -357,6 +366,9 @@ class MainActivity : ComponentActivity() {
         override fun setDuck(settings: DuckSettings) { service?.setDuck(settings) }
         override fun setPrefer5Ghz(on: Boolean) { prefer5Ghz = on; store.prefer5Ghz = on }
         override fun setHaptics(on: Boolean) { haptics = on; store.haptics = on }
+        override fun setVoiceFilter(on: Boolean) { service?.setVoiceFilter(on) }
+        override fun setEchoGuard(on: Boolean) { service?.setEchoGuard(on) }
+        override fun setEarbudTalk(on: Boolean) { service?.setEarbudTalk(on) }
         override fun setVia(via: Via) { service?.setVia(via) }
         override fun openBatterySettings() = open(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
         override fun shareMessages() {

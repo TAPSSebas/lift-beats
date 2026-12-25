@@ -49,6 +49,9 @@ data class SettingsState(
     val version: String,
     val messages: List<String>,
     val haptics: Boolean = true,
+    val voiceFilter: Boolean = true,
+    val echoGuard: Boolean = true,
+    val earbudTalk: Boolean = false,
 )
 
 interface SettingsActions {
@@ -67,6 +70,9 @@ interface SettingsActions {
     fun setDuck(settings: DuckSettings)
     fun setPrefer5Ghz(on: Boolean)
     fun setHaptics(on: Boolean)
+    fun setVoiceFilter(on: Boolean)
+    fun setEchoGuard(on: Boolean)
+    fun setEarbudTalk(on: Boolean)
     fun setVia(via: Via)
     fun openBatterySettings()
     fun shareMessages()
@@ -107,6 +113,16 @@ fun SettingsScreen(state: SettingsState, actions: SettingsActions, modifier: Mod
                 MicChoice.PHONE -> "Always the phone's microphone. Music keeps full quality."
             },
         )
+    }
+    SectionTitle("Open microphone")
+    Panel {
+        SwitchRow("Voices only", state.voiceFilter, actions::setVoiceFilter, detail = "Leaves out most other sounds, such as weights being put down.")
+        SwitchRow("Stop echo from friends nearby", state.echoGuard, actions::setEchoGuard, detail = "When you stand close together, only the nearest microphone is used for each voice. Everyone needs version 1.1.")
+    }
+    SectionTitle("Earbud button")
+    Panel {
+        SwitchRow("Talk with the earbud button", state.earbudTalk, actions::setEarbudTalk, detail = "In a room, the play button on your earbuds talks instead of pausing music.")
+        if (state.earbudTalk) Quiet("Hold it to talk and let go to stop. Many wireless earbuds cannot tell the phone that you are holding. On those, press once to talk and once more to stop. It also stops after a few seconds of silence. With an open microphone, a press mutes or unmutes you.")
     }
     SectionTitle("Music while friends talk")
     Panel {

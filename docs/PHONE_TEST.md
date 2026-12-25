@@ -86,6 +86,27 @@ This has never run on real phones, because a virtual phone has nobody to connect
 - The number is an estimate, and it falls as the microphone gets further from your mouth. Earbuds and the phone read differently, so calibrate with the microphone you will use. To calibrate, speak steadily next to a real sound meter and move **Calibration** until both agree.
 - Only you hear the beep, but on loudspeaker your microphone may pick it up. Use headphones.
 
+## Open microphone with friends close by (from 1.1)
+
+Everyone needs version 1.1 and earbuds in.
+
+1. Stand one to two meters apart, both with **Open microphone** on, and take turns talking. The first sentences may echo. After about ten seconds you should no longer hear yourself.
+2. Talk at the same time. Some words may be lost. Note whether it is acceptable.
+3. Walk ten meters apart. Everything should come through as usual.
+4. Put down weights near an open microphone without talking. Most of it should stay out. Then talk softly, and note whether first words are missing.
+5. If something is worse than before, try again with **Voices only** or **Stop echo from friends nearby** off, and tell which one it was.
+
+## Earbud button (from 1.1)
+
+1. Turn on **Talk with the earbud button** in Settings and open a room with music playing.
+2. Hold the button that normally pauses music, talk, and let go. Rising pips mean the microphone is on, falling pips that it is off.
+3. If holding does something else, press once to start and once to stop. Write down which earbuds you used.
+4. Skipping songs should still work.
+
+## Full-screen talk button (from 1.1)
+
+Tap **Full-screen talk button** in a room. The screen should stay on, any touch should talk, and only sliding the bar at the top all the way should close it.
+
 ## Soundwave bar
 
 While a friend talks, the line at the top of the app should become moving waves: higher when they talk louder, flat again when they stop. It needs a second phone; your own voice does not move it.

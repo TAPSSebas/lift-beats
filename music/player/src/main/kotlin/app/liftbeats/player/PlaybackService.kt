@@ -24,6 +24,8 @@ class PlaybackService : MediaSessionService() {
             .apply { if (open != null) setSessionActivity(PendingIntent.getActivity(this@PlaybackService, 0, open, PendingIntent.FLAG_IMMUTABLE)) }
             .setBitmapLoader(CacheBitmapLoader(CoverLoader(this)))
             .setCallback(object : MediaSession.Callback {
+                override fun onMediaButtonEvent(session: MediaSession, controllerInfo: MediaSession.ControllerInfo, intent: Intent) = HeadsetButton.handle(intent)
+
                 /** Lets a headphone button continue the last song after the app was closed. */
                 override fun onPlaybackResumption(
                     mediaSession: MediaSession, controller: MediaSession.ControllerInfo, isForPlayback: Boolean,
