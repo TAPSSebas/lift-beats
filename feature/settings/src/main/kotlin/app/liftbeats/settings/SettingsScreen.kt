@@ -1,5 +1,6 @@
 package app.liftbeats.settings
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -14,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -174,6 +176,11 @@ fun SettingsScreen(state: SettingsState, actions: SettingsActions, modifier: Mod
             QuietButton("Share these messages", actions::shareMessages, Modifier.fillMaxWidth(), LiftIcons.Share)
             state.messages.asReversed().forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
         }
+    }
+    SectionTitle("Credits")
+    Panel {
+        Image(painterResource(R.drawable.credits), "Drawing of a grinning rabbit with a carrot", Modifier.align(Alignment.CenterHorizontally).widthIn(max = 280.dp).fillMaxWidth())
+        Text("Made by TAPSSebas", Modifier.align(Alignment.CenterHorizontally), style = MaterialTheme.typography.bodyLarge)
     }
 }
 

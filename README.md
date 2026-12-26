@@ -1,8 +1,8 @@
-# Lift Beats Pro (beta 0.1)
+# Lift Beats Pro (beta 0.1.1)
 
 An Android app for listening to your own music while talking to friends nearby, with no internet, mobile data, accounts or servers.
 
-This branch is Lift Beats 1.1 plus workout tracking. The normal version, with only music and talking, is on the `main` branch. Both are the same app to your phone: installing one replaces the other and keeps your music lists, settings and workouts.
+This branch is Lift Beats 1.1.1 plus workout tracking. The normal version, with only music and talking, is on the `main` branch. Both are the same app to your phone: installing one replaces the other and keeps your music lists, settings and workouts.
 
 It needs a 64-bit ARM phone with Android 12 or newer.
 

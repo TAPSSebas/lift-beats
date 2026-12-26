@@ -9,8 +9,8 @@ android {
         applicationId = "app.liftbeats.spike"
         minSdk = 31
         targetSdk = 36
-        versionCode = 12 // The same as Lift Beats 1.1, so either version installs over the other.
-        versionName = "0.1-beta"
+        versionCode = 13 // The same as Lift Beats 1.1.1, so either version installs over the other.
+        versionName = "0.1.1-beta"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += listOf("arm64-v8a") }
     }

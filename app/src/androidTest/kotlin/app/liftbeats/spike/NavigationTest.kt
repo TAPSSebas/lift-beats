@@ -45,15 +45,9 @@ class NavigationTest {
         tab("Train"); rule.onNodeWithText("Share my numbers").assertExists() // The leaderboard is still open here.
     }
 
-    @Test fun sharingIsTurnedOnInTheLeaderboardAndOffInSettings() {
-        val trainer = Trainer.get(rule.activity)
-        rule.runOnUiThread { trainer.change { it.copy(sharing = false) } }
-        fun board() { tab("Train"); rule.onAllNodes(hasScrollToNodeAction())[0].performScrollToNode(hasText("Leaderboard")); rule.onNodeWithText("Leaderboard").performClick() }
-        board(); rule.onNodeWithText("Share my numbers").performClick(); rule.waitForIdle()
-        assertEquals(true, trainer.state.value.log.sharing); rule.onNodeWithText("Share my numbers").assertDoesNotExist()
-        tab("Settings"); rule.onNodeWithText("Share my numbers").performScrollTo().performClick(); rule.waitForIdle()
-        assertEquals(false, trainer.state.value.log.sharing)
-        tab("Train"); rule.onNodeWithText("Share my numbers").assertExists() // The leaderboard is still open here.
+    @Test fun creditsAreAtTheEndOfSettings() {
+        tab("Settings"); rule.onNodeWithText("Made by TAPSSebas").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithContentDescription("Drawing of a grinning rabbit", substring = true).performScrollTo().assertIsDisplayed()
     }
 
     @Test fun microphoneVolumeIsSaved() {
