@@ -34,6 +34,11 @@ class NavigationTest {
         tab("Music"); rule.onNodeWithText("Playlists").assertIsDisplayed()
     }
 
+    @Test fun creditsAreAtTheEndOfSettings() {
+        tab("Settings"); rule.onNodeWithText("Made by TAPSSebas").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithContentDescription("Drawing of a grinning rabbit", substring = true).performScrollTo().assertIsDisplayed()
+    }
+
     @Test fun microphoneVolumeIsSaved() {
         val old = store.micGainDb
         try {

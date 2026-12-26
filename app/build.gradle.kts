@@ -9,8 +9,8 @@ android {
         applicationId = "app.liftbeats.spike"
         minSdk = 31
         targetSdk = 36
-        versionCode = 12
-        versionName = "1.1"
+        versionCode = 13
+        versionName = "1.1.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += listOf("arm64-v8a") }
     }
